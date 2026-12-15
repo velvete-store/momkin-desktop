@@ -1,0 +1,6 @@
+# Momkin desktop shell - its own repository (separated from the web product in OC_11288)
+src-tauri/target/
+src-tauri/gen/
+node_modules/
+.DS_Store
+*.log

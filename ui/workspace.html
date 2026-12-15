@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Momkin - Workspace</title>
+<style>
+  :root {
+    --canvas: #F2F7FA;
+    --surface: #FFFFFF;
+    --ink: #0B2733;
+    --ink-2: #33525F;
+    --muted: #5B7480;
+    --accent: #12739A;
+    --teal: #219EBC;
+    --border: rgba(11, 39, 51, 0.14);
+    --divider: rgba(11, 39, 51, 0.08);
+    --warn: #B4740F;
+    --warn-bg: rgba(180, 116, 15, 0.12);
+    --err: #C63D3D;
+    --err-bg: rgba(198, 61, 61, 0.10);
+    --ok: #1F8A5B;
+    --ok-bg: rgba(31, 138, 91, 0.10);
+    --r-sm: 8px;
+    --r-md: 12px;
+    --r-lg: 16px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: "Almarai", "Tajawal", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 24px; background: var(--surface);
+    border-bottom: 1px solid var(--divider);
+  }
+  header strong { font-size: 15px; }
+  header .root { color: var(--muted); font-size: 12px; direction: ltr; unicode-bidi: plaintext; }
+  header .spacer { flex: 1; }
+  button {
+    font: inherit; font-size: 12px; font-weight: 600;
+    padding: 8px 14px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--ink-2); cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.secondary { background: var(--canvas); }
+  button.danger { border-color: var(--err); color: var(--err); }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  main { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 57px); }
+  .list { border-inline-end: 1px solid var(--divider); padding: 12px; background: var(--surface); }
+  .list h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 8px 12px; }
+  .entry {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 8px 10px; border: 0; background: none; border-radius: 8px;
+    text-align: start; cursor: pointer; color: var(--ink-2); font-size: 13px; font-weight: 500;
+  }
+  .entry:hover { background: rgba(33, 158, 188, 0.10); }
+  .entry[aria-current="true"] { background: rgba(33, 158, 188, 0.14); color: var(--ink); }
+  .entry .kind { color: var(--muted); font-size: 11px; width: 34px; }
+  .panel { padding: 20px 24px 48px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--r-lg); padding: 18px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card .hint { color: var(--muted); font-size: 12px; margin: 0 0 12px; line-height: 1.6; }
+  .mode-banner { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+  .mode-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600; background: rgba(33,158,188,0.12); color: var(--accent); }
+  .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 9px; font-size: 10px; font-weight: 600; background: var(--canvas); color: var(--ink-2); border: 1px solid var(--border); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+  .badge.err { background: var(--err-bg); color: var(--err); border-color: transparent; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  input[type="text"], textarea {
+    padding: 9px 11px; border-radius: var(--r-sm);
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+    font: inherit; font-size: 12px;
+  }
+  input[type="text"] { flex: 1; min-width: 180px; }
+  textarea { width: 100%; min-height: 68px; resize: vertical; }
+  pre, .code {
+    background: var(--canvas); border: 1px solid var(--border);
+    border-radius: var(--r-md); padding: 12px; overflow: auto; max-height: 34vh;
+    font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+    font-size: 11px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+  }
+  .target { font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace; font-size: 12px; background: var(--canvas); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px; word-break: break-all; direction: ltr; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .tool-card { border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+  .tool-card h3 { font-size: 13px; margin: 0; }
+  .tool-card p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--ink-2); }
+  .tool-card .obtain { font-size: 11px; color: var(--muted); word-break: break-word; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .filters button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .log-row { display: grid; grid-template-columns: 70px 70px 120px 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid var(--divider); font-size: 11px; align-items: start; }
+  .log-row:first-child { border-top: 0; }
+  .log-target { font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace; word-break: break-all; direction: ltr; }
+  .grant-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--divider); font-size: 12px; }
+  .grant-row:first-child { border-top: 0; }
+  .grant-key { font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace; font-size: 11px; word-break: break-all; direction: ltr; }
+  .empty { color: var(--muted); font-size: 12px; padding: 4px 0; }
+  .result-box { margin-top: 8px; }
+  section[hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; }
+    .list { border-inline-end: 0; border-bottom: 1px solid var(--divider); max-height: 180px; overflow: auto; }
+    .log-row { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <strong>Momkin</strong>
+  <span class="root" id="root">no workspace folder chosen</span>
+  <span class="spacer"></span>
+  <button id="choose" type="button" class="primary">Choose folder</button>
+</header>
+<main>
+  <section class="list" aria-label="Workspace files">
+    <h2>Project folder</h2>
+    <div id="entries"><div class="empty">Nothing yet.</div></div>
+  </section>
+  <section class="panel">
+    <div class="card mode-banner" id="mode-banner">
+      <div>
+        <h2 id="mode-title">Project mode</h2>
+        <p class="hint" id="mode-hint">Everything stays inside the chosen workspace folder. Reading, writing or running something outside it asks your permission, naming the exact path or command. Nothing runs silently. Choose Project or Smart in the Momkin app composer.</p>
+      </div>
+      <span class="mode-pill" id="mode-pill">Project mode</span>
+    </div>
+
+    <div class="card" id="permission-card" hidden>
+      <h2>Permission needed</h2>
+      <p class="hint" id="permission-reason">This action will run only if you allow it.</p>
+      <div id="permission-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>Workspace folder and one-off actions</h2>
+      <p class="hint">Inside the folder is always allowed and logged. Anything outside needs your explicit permission naming the exact path or command.</p>
+      <div class="row">
+        <input type="text" id="inside-path" value="exports/hello.txt" aria-label="Inside file path" />
+      </div>
+      <textarea id="inside-body" aria-label="Inside file contents">Written from the Momkin desktop shell.</textarea>
+      <div class="row">
+        <button id="write-inside" type="button" class="secondary">Write inside folder</button>
+        <button id="write-note" type="button" class="secondary">Write a note</button>
+      </div>
+      <div class="row">
+        <input type="text" id="outside-path" placeholder="Exact absolute path outside the project" aria-label="Outside path" />
+      </div>
+      <div class="row">
+        <button id="read-outside" type="button" class="secondary">Read outside path</button>
+        <button id="write-outside" type="button" class="secondary">Write outside path</button>
+      </div>
+      <div class="row">
+        <input type="text" id="command" placeholder="Exact command to run" aria-label="Command" />
+      </div>
+      <div class="row">
+        <button id="run-command" type="button" class="secondary">Run command</button>
+        <button id="clear-result" type="button">Clear result</button>
+      </div>
+      <pre id="action-result" class="result-box" hidden></pre>
+    </div>
+
+    <div class="card">
+      <h2>Remembered permissions (this session)</h2>
+      <p class="hint">Approvals you chose to remember last until you revoke them or close this session. Installs and one-off approvals are never remembered.</p>
+      <div id="grants"><div class="empty">No remembered permissions.</div></div>
+      <div class="row"><button id="revoke-all" type="button" class="secondary">Revoke all</button></div>
+    </div>
+
+    <div class="card" id="smart-card">
+      <h2>Smart mode: inspect, search, propose</h2>
+      <p class="hint">Smart mode may check which tools and runtimes are installed, search this pre-loaded catalogue and propose the best route. It still asks before installing, executing, or touching anything outside the project.</p>
+      <div class="row">
+        <button id="smart-inspect" type="button" class="secondary">Inspect installed tools &amp; runtimes</button>
+        <input type="text" id="catalogue-search" placeholder="Search tools and skills" aria-label="Search tools and skills" />
+        <button id="search-tools" type="button" class="secondary">Search</button>
+      </div>
+      <div class="row">
+        <input type="text" id="goal" placeholder="What do you want to make or do?" aria-label="Goal" />
+        <button id="propose-route" type="button" class="primary">Propose a route</button>
+      </div>
+      <pre id="smart-result" class="result-box" hidden></pre>
+    </div>
+
+    <div class="card">
+      <h2>Pre-loaded tool catalogue</h2>
+      <p class="hint">Every entry names what it does, how it is obtained, its licence and its risk class. Nothing installs without your approval. You can install it yourself using the exact instructions, or ask Momkin to install it with permission.</p>
+      <div class="filters" id="catalogue-filters" role="group" aria-label="Tool categories"></div>
+      <div class="grid" id="catalogue-grid"></div>
+      <h2 style="margin-top:16px">Built-in skills</h2>
+      <div class="grid" id="skills-grid"></div>
+    </div>
+
+    <div class="card">
+      <h2>Visible log: what ran and what was refused</h2>
+      <p class="hint">Every action attempt is recorded here with its mode, exact target and outcome.</p>
+      <div id="log"><div class="empty">Nothing has run yet.</div></div>
+    </div>
+  </section>
+</main>
+<script>
+  const tauri = window.__TAURI__;
+  const invoke = (cmd, args) => tauri.core.invoke(cmd, args || {});
+  let snapshot = null;
+  let catalogue = null;
+  let activeCategory = 'all';
+  let catalogueFilter = '';
+  const retryByPending = new Map();
+
+  const rootEl = document.getElementById('root');
+  const entriesEl = document.getElementById('entries');
+  const modeTitle = document.getElementById('mode-title');
+  const modeHint = document.getElementById('mode-hint');
+  const modePill = document.getElementById('mode-pill');
+  const permissionCard = document.getElementById('permission-card');
+  const permissionList = document.getElementById('permission-list');
+  const grantsEl = document.getElementById('grants');
+  const logEl = document.getElementById('log');
+  const actionResult = document.getElementById('action-result');
+  const smartResult = document.getElementById('smart-result');
+
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function formatStamp(value) {
+    const n = Number(value);
+    if (Number.isFinite(n) && String(value).trim() !== '') {
+      return new Date(n * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+    return String(value == null ? '' : value);
+  }
+  function sayResult(payload) {
+    actionResult.hidden = false;
+    if (payload && typeof payload === 'object' && payload.status) {
+      const lines = [];
+      lines.push('status: ' + payload.status);
+      if (payload.message) lines.push('message: ' + payload.message);
+      if (payload.path) lines.push('path: ' + payload.path);
+      if (payload.exit_code !== undefined && payload.exit_code !== null) lines.push('exit_code: ' + payload.exit_code);
+      if (payload.content) lines.push('\ncontent:\n' + payload.content);
+      if (payload.output) lines.push('\noutput:\n' + payload.output);
+      actionResult.textContent = lines.join('\n');
+    } else {
+      actionResult.textContent = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+    }
+  }
+  function saySmart(payload) {
+    smartResult.hidden = false;
+    if (payload && payload.data) {
+      const d = payload.data;
+      const lines = [];
+      if (d.summary) lines.push(d.summary);
+      if (d.tools) {
+        lines.push('Found ' + d.found_count + ' of ' + d.total_count + ' catalogued tools:');
+        for (const tool of d.tools) {
+          lines.push('  ' + (tool.found ? '[installed] ' : '[missing]   ') + tool.name + (tool.version ? ' - ' + tool.version : ''));
+        }
+      }
+      if (Array.isArray(d.steps)) {
+        lines.push('');
+        for (const step of d.steps) {
+          lines.push((step.requires_approval ? '[approval required] ' : '[built-in] ') + step.title);
+          if (step.detail) lines.push('    ' + step.detail);
+          if (step.command) lines.push('    exact command: ' + step.command);
+          if (step.licence) lines.push('    licence: ' + step.licence + ' | risk: ' + step.risk_class + ' | source: ' + step.source_trust);
+        }
+      }
+      smartResult.textContent = lines.join('\n');
+      return;
+    }
+    if (payload && payload.message) { smartResult.textContent = payload.message; return; }
+    smartResult.textContent = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+  }
+
+  function renderMode() {
+    const mode = snapshot ? snapshot.mode : 'project';
+    modeTitle.textContent = mode === 'smart' ? 'Smart mode' : 'Project mode';
+    modePill.textContent = mode === 'smart' ? 'Smart mode' : 'Project mode';
+    modeHint.textContent = (mode === 'smart'
+      ? 'The agent may inspect installed tools and runtimes, search tools and skills, and propose the best route. It still asks your permission before installing, executing, or touching anything outside the project.'
+      : 'Everything stays inside the chosen workspace folder. Reading, writing or running something outside it asks your permission, naming the exact path or command. Nothing runs silently.')
+      + ' Choose Project or Smart in the Momkin app composer.';
+  }
+
+  function renderPermissions() {
+    const pending = snapshot ? snapshot.pending : [];
+    permissionCard.hidden = pending.length === 0;
+    permissionList.innerHTML = '';
+    for (const row of pending) {
+      const wrap = document.createElement('div');
+      wrap.className = 'permission-item';
+      wrap.dataset.testid = 'pending-' + row.id;
+      const badges = '<span class="badge warn">' + esc(row.kind) + '</span> ' +
+        '<span class="badge">' + esc(row.mode) + ' mode</span>' +
+        (row.risk_class ? ' <span class="badge warn">risk: ' + esc(row.risk_class) + '</span>' : '');
+      wrap.innerHTML = '<div class="row">' + badges + '</div>' +
+        '<div class="target" data-testid="permission-target">' + esc(row.target) + '</div>' +
+        '<p class="hint" style="margin-top:8px">' + esc(row.reason) + '</p>' +
+        (row.source ? '<p class="muted">Source: ' + esc(row.source) + '</p>' : '');
+      const buttons = document.createElement('div');
+      buttons.className = 'row';
+      const allowOnce = document.createElement('button');
+      allowOnce.type = 'button';
+      allowOnce.className = 'primary';
+      allowOnce.dataset.testid = 'permission-allow-once';
+      allowOnce.textContent = 'Allow once';
+      allowOnce.addEventListener('click', () => respond(row.id, true, false));
+      buttons.appendChild(allowOnce);
+      if (row.rememberable) {
+        const allowSession = document.createElement('button');
+        allowSession.type = 'button';
+        allowSession.className = 'secondary';
+        allowSession.dataset.testid = 'permission-allow-session';
+        allowSession.textContent = 'Allow for this session';
+        allowSession.addEventListener('click', () => respond(row.id, true, true));
+        buttons.appendChild(allowSession);
+      }
+      const deny = document.createElement('button');
+      deny.type = 'button';
+      deny.className = 'danger';
+      deny.dataset.testid = 'permission-deny';
+      deny.textContent = 'Deny';
+      deny.addEventListener('click', () => respond(row.id, false, false));
+      buttons.appendChild(deny);
+      wrap.appendChild(buttons);
+      permissionList.appendChild(wrap);
+    }
+  }
+
+  function renderGrants() {
+    const grants = snapshot ? snapshot.session_grants : [];
+    if (!grants.length) {
+      grantsEl.innerHTML = '<div class="empty">No remembered permissions.</div>';
+      return;
+    }
+    grantsEl.innerHTML = '';
+    for (const key of grants) {
+      const row = document.createElement('div');
+      row.className = 'grant-row';
+      const keyEl = document.createElement('span');
+      keyEl.className = 'grant-key';
+      keyEl.textContent = key;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'secondary';
+      btn.textContent = 'Revoke';
+      btn.addEventListener('click', () => revoke(key));
+      row.append(keyEl, btn);
+      grantsEl.appendChild(row);
+    }
+  }
+
+  function renderLog() {
+    const log = snapshot ? snapshot.log : [];
+    if (!log.length) {
+      logEl.innerHTML = '<div class="empty">Nothing has run yet.</div>';
+      return;
+    }
+    logEl.innerHTML = '';
+    const rows = log.slice().reverse();
+    for (const item of rows) {
+      const row = document.createElement('div');
+      row.className = 'log-row';
+      const outcomeClass = /denied|refused|failed|error/.test(item.outcome) ? 'err'
+        : /approved|ran|install_ran|switched/.test(item.outcome) ? 'ok' : 'warn';
+      row.innerHTML =
+        '<span class="muted" dir="ltr">' + esc(formatStamp(item.at)) + '</span>' +
+        '<span>' + esc(item.mode) + '</span>' +
+        '<span><span class="badge ' + outcomeClass + '">' + esc(item.outcome) + '</span></span>' +
+        '<span><span class="muted">' + esc(item.kind) + '</span><br><span class="log-target">' + esc(item.target) + '</span>' +
+        (item.detail ? '<br><span class="muted">' + esc(item.detail) + '</span>' : '') + '</span>';
+      logEl.appendChild(row);
+    }
+  }
+
+  function renderSnapshot() {
+    renderMode();
+    renderPermissions();
+    renderGrants();
+    renderLog();
+  }
+
+  async function refresh() {
+    try {
+      snapshot = await invoke('permission_state');
+      renderSnapshot();
+    } catch (e) {
+      console.error('permission_state failed', e);
+    }
+    try {
+      const status = await invoke('workspace_status');
+      rootEl.textContent = status.root || 'no workspace folder chosen';
+      renderEntries(status.entries || []);
+    } catch (e) {
+      console.error('workspace_status failed', e);
+    }
+  }
+
+  async function respond(id, allow, remember) {
+    try {
+      snapshot = await invoke('permission_respond', { id, allow, remember });
+      renderSnapshot();
+      if (allow) {
+        const retry = retryByPending.get(id);
+        retryByPending.delete(id);
+        if (retry) await retry();
+      } else {
+        retryByPending.delete(id);
+      }
+    } catch (e) {
+      sayResult(String(e));
+    }
+  }
+
+  async function revoke(key) {
+    try {
+      snapshot = await invoke('permission_revoke', key ? { key } : {});
+      renderSnapshot();
+    } catch (e) { sayResult(String(e)); }
+  }
+
+  async function runAction(actionFn, resultEl) {
+    try {
+      const result = await actionFn();
+      if (result && result.status === 'pending' && result.permission) {
+        retryByPending.set(result.permission.id, () => runAction(actionFn, resultEl));
+        sayResult(result);
+      } else if (result && result.status !== undefined) {
+        if (resultEl === smartResult) saySmart(result); else sayResult(result);
+      } else {
+        sayResult(result);
+      }
+      await refresh();
+    } catch (e) {
+      sayResult(String(e));
+    }
+  }
+
+  function renderEntries(entries) {
+    entriesEl.innerHTML = '';
+    if (!entries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'Choose a folder or write a file to begin.';
+      entriesEl.appendChild(empty);
+      return;
+    }
+    for (const entry of entries) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'entry';
+      button.dataset.path = entry.path;
+      const kind = document.createElement('span');
+      kind.className = 'kind';
+      kind.textContent = entry.is_dir ? 'dir' : 'file';
+      const name = document.createElement('span');
+      name.textContent = entry.name;
+      button.append(kind, name);
+      button.addEventListener('click', () => { if (!entry.is_dir) { actionResult.hidden = false; actionResult.textContent = entry.path; } });
+      entriesEl.appendChild(button);
+    }
+  }
+
+  function renderCatalogue() {
+    if (!catalogue) return;
+    const filtersEl = document.getElementById('catalogue-filters');
+    const cats = ['all', 'code', 'video', 'images', 'documents', 'business'];
+    filtersEl.innerHTML = '';
+    for (const cat of cats) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = cat === 'all' ? 'All' : cat.charAt(0).toUpperCase() + cat.slice(1);
+      b.setAttribute('aria-pressed', activeCategory === cat ? 'true' : 'false');
+      b.addEventListener('click', () => { activeCategory = cat; renderCatalogue(); });
+      filtersEl.appendChild(b);
+    }
+    const grid = document.getElementById('catalogue-grid');
+    grid.innerHTML = '';
+    const needle = catalogueFilter.toLowerCase();
+    const tools = catalogue.tools.filter((t) => {
+      const catOk = activeCategory === 'all' || t.category === activeCategory;
+      const text = [t.name, t.does, t.category, t.licence, (t.keywords || []).join(' ')].join(' ').toLowerCase();
+      return catOk && (!needle || text.includes(needle));
+    });
+    for (const tool of tools) {
+      const card = document.createElement('article');
+      card.className = 'tool-card';
+      card.dataset.testid = 'catalogue-' + tool.id;
+      const riskClass = tool.risk_class === 'high' ? 'err' : tool.risk_class === 'medium' ? 'warn' : 'ok';
+      card.innerHTML =
+        '<div class="row" style="margin:0;justify-content:space-between">' +
+        '<h3>' + esc(tool.name) + '</h3>' +
+        '<span><span class="badge">' + esc(tool.category) + '</span> ' +
+        '<span class="badge ' + riskClass + '">risk: ' + esc(tool.risk_class) + '</span></span></div>' +
+        '<p>' + esc(tool.does) + '</p>' +
+        '<p class="obtain"><strong>Obtain:</strong> ' + esc(tool.obtain) + '</p>' +
+        '<p class="obtain"><strong>Licence:</strong> ' + esc(tool.licence) + ' · <strong>Source:</strong> ' + esc(tool.source_trust) + '</p>';
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.style.marginBottom = '0';
+      const ask = document.createElement('button');
+      ask.type = 'button';
+      ask.className = 'secondary';
+      ask.dataset.testid = 'install-' + tool.id;
+      ask.textContent = 'Let Momkin install';
+      ask.addEventListener('click', () => runAction(() => invoke('install_tool', { toolId: tool.id }), actionResult));
+      row.appendChild(ask);
+      card.appendChild(row);
+      grid.appendChild(card);
+    }
+    if (!tools.length) grid.innerHTML = '<div class="empty">No tool matches this search.</div>';
+    const skillsGrid = document.getElementById('skills-grid');
+    skillsGrid.innerHTML = '';
+    const skills = catalogue.skills.filter((s) => {
+      if (!needle) return true;
+      const text = [s.name, s.does, s.category, s.how, (s.keywords || []).join(' ')].join(' ').toLowerCase();
+      return text.includes(needle);
+    });
+    for (const skill of skills) {
+      const card = document.createElement('article');
+      card.className = 'tool-card';
+      card.innerHTML =
+        '<div class="row" style="margin:0;justify-content:space-between"><h3>' + esc(skill.name) + '</h3>' +
+        '<span class="badge ok">built-in</span></div>' +
+        '<p>' + esc(skill.does) + '</p><p class="obtain">' + esc(skill.how) + '</p>';
+      skillsGrid.appendChild(card);
+    }
+  }
+
+  async function loadCatalogue() {
+    try {
+      catalogue = await invoke('catalogue_list');
+      renderCatalogue();
+    } catch (e) { console.error('catalogue_list failed', e); }
+  }
+
+  // Mode is chosen in the Momkin app composer, not here. This window keeps the
+  // prompts, grants, log and catalogue and mirrors the current mode.
+
+  // workspace controls
+  document.getElementById('choose').addEventListener('click', async () => {
+    try { await invoke('workspace_choose'); } catch (e) { sayResult(String(e)); }
+  });
+  document.getElementById('write-inside').addEventListener('click', async () => {
+    const rel = document.getElementById('inside-path').value;
+    const body = document.getElementById('inside-body').value;
+    try {
+      const path = await invoke('workspace_write', { rel, contents: body });
+      sayResult({ status: 'done', message: 'Wrote inside the project folder: ' + path });
+      await refresh();
+    } catch (e) { sayResult(String(e)); }
+  });
+  document.getElementById('write-note').addEventListener('click', async () => {
+    const title = 'Desktop note';
+    try {
+      const path = await invoke('workspace_note', { title, body: 'Written at ' + new Date().toISOString() });
+      sayResult({ status: 'done', message: 'Wrote note inside the project folder: ' + path });
+      await refresh();
+    } catch (e) { sayResult(String(e)); }
+  });
+  document.getElementById('read-outside').addEventListener('click', () => {
+    const path = document.getElementById('outside-path').value;
+    runAction(() => invoke('workspace_read_external', { path }), actionResult);
+  });
+  document.getElementById('write-outside').addEventListener('click', () => {
+    const path = document.getElementById('outside-path').value;
+    runAction(() => invoke('workspace_write_external', { path, contents: document.getElementById('inside-body').value }), actionResult);
+  });
+  document.getElementById('run-command').addEventListener('click', () => {
+    const command = document.getElementById('command').value;
+    runAction(() => invoke('run_command', { command }), actionResult);
+  });
+  document.getElementById('clear-result').addEventListener('click', () => { actionResult.hidden = true; actionResult.textContent = ''; });
+  document.getElementById('revoke-all').addEventListener('click', () => revoke(null));
+
+  // smart controls
+  document.getElementById('smart-inspect').addEventListener('click', () => {
+    runAction(() => invoke('smart_inspect'), smartResult);
+  });
+  document.getElementById('propose-route').addEventListener('click', () => {
+    const goal = document.getElementById('goal').value;
+    runAction(() => invoke('smart_plan', { goal }), smartResult);
+  });
+  document.getElementById('search-tools').addEventListener('click', async () => {
+    const query = document.getElementById('catalogue-search').value;
+    catalogueFilter = query;
+    renderCatalogue();
+    try {
+      const found = await invoke('smart_catalogue_search', { query });
+      saySmart({ data: { summary: 'Search "' + query + '": ' + found.tools.length + ' tool(s), ' + found.skills.length + ' skill(s). The catalogue below is filtered to match.', tools: [] } });
+      smartResult.hidden = false;
+    } catch (e) { saySmart(String(e)); }
+  });
+
+  if (tauri && tauri.event) {
+    tauri.event.listen('workspace-chosen', () => { refresh(); });
+    tauri.event.listen('workspace-error', (event) => { sayResult(String(event.payload)); });
+  }
+
+  loadCatalogue();
+  refresh();
+  window.addEventListener('focus', () => { refresh(); });
+  setInterval(() => { refresh(); }, 4000);
+  // A light clock tick in the header log timestamps is enough; actions refresh.
+</script>
+</body>
+</html>

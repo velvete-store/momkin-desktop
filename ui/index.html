@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Momkin</title>
+<style>
+  /* Local shell page: it cannot read the SPA's theme.ts, so the Momkin tokens
+     are repeated here as literals with the same values (canvas #F2F7FA,
+     surface #FFFFFF, ink #0B2733, accent #12739A, teal #219EBC). */
+  :root {
+    --canvas: #F2F7FA;
+    --surface: #FFFFFF;
+    --ink: #0B2733;
+    --ink-2: #33525F;
+    --muted: #5B7480;
+    --accent: #12739A;
+    --teal: #219EBC;
+    --border: rgba(11, 39, 51, 0.14);
+    --r-sm: 8px;
+    --r-md: 12px;
+    --r-lg: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: "Almarai", "Tajawal", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: grid;
+    place-items: center;
+  }
+  .card {
+    width: min(520px, calc(100vw - 48px));
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: 32px;
+    box-shadow: 0 1px 2px rgba(11, 39, 51, 0.06), 0 8px 24px rgba(11, 39, 51, 0.06);
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; margin-bottom: 24px; }
+  .brand strong { font-size: 20px; font-weight: 700; letter-spacing: 0; }
+  .brand span { font-size: 15px; color: var(--muted); }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  strong { white-space: nowrap; }
+  p { font-size: 14px; line-height: 1.7; color: var(--ink-2); margin: 0 0 20px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  button, a.btn {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-2);
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:active { transform: scale(0.98); }
+  button:focus-visible, a.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 999px; background: var(--teal);
+    display: inline-block; animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
+  @media (prefers-reduced-motion: reduce) {
+    .dot { animation: none; opacity: .8; }
+  }
+  .state { font-size: 13px; color: var(--muted); margin-top: 20px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main class="card" id="card" role="main">
+  <div class="brand"><strong>Momkin</strong><span>ممكن</span></div>
+
+  <section id="connecting">
+    <h1>Opening Momkin</h1>
+    <p>Checking the connection, then opening the app in this window.</p>
+    <div class="row"><span class="dot" aria-hidden="true"></span><span class="state" id="state">Connecting...</span></div>
+  </section>
+
+  <section id="firstrun" class="hidden">
+    <h1>One choice before you start</h1>
+    <p>
+      Momkin keeps the work it makes for you in one folder on this computer:
+      projects, assets, exports and notes. It creates a folder called
+      <strong>momkin-workspace</strong> inside the folder you pick. Project mode
+      keeps everything inside it; Smart mode can inspect installed tools, and
+      asks your permission before installing, running a command, or touching
+      anything outside the folder.
+    </p>
+    <p dir="rtl" lang="ar" style="font-size:13px">
+      يختار مُنجز مجلدًا واحدًا على جهازك ويحفظ فيه مشاريعك وملفاتك، ولا يقرأ شيئًا خارجه.
+    </p>
+    <div class="row">
+      <button class="primary" id="firstrun-choose" type="button">Choose a folder</button>
+      <button id="firstrun-skip" type="button">Skip for now</button>
+    </div>
+    <div class="state" id="firstrun-state"></div>
+  </section>
+
+  <section id="offline" class="hidden">
+    <h1>You are offline</h1>
+    <p>
+      Momkin needs a connection to open. Your workspace folder on this computer
+      is still available: the files stay where they are, and nothing is lost.
+    </p>
+    <div class="row">
+      <button class="primary" id="retry" type="button">Try again</button>
+      <button id="workspace" type="button">Open workspace folder</button>
+    </div>
+    <div class="state" id="offline-state"></div>
+  </section>
+</main>
+
+<script>
+  const APP_URL = "https://momkin.ly/app";
+  const HEALTH_URL = "https://api.momkin.ly/v1/health";
+  const tauri = window.__TAURI__;
+
+  function show(id) {
+    for (const name of ["firstrun", "connecting", "offline"]) {
+      document.getElementById(name).classList.toggle("hidden", name !== id);
+    }
+  }
+
+  function reachable(url, timeoutMs) {
+    // no-cors: an opaque answer still proves the request left the machine;
+    // only a network failure rejects. A CORS-blocked read is NOT offline.
+    return new Promise((resolve) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => { controller.abort(); resolve(false); }, timeoutMs);
+      fetch(url, { mode: "no-cors", cache: "no-store", signal: controller.signal })
+        .then(() => { clearTimeout(timer); resolve(true); })
+        .catch(() => { clearTimeout(timer); resolve(false); });
+    });
+  }
+
+  async function connect() {
+    show("connecting");
+    document.getElementById("state").textContent = "Connecting...";
+    const online = await reachable(HEALTH_URL, 4500);
+    if (online) {
+      document.getElementById("state").textContent = "Opening the app...";
+      window.location.replace(APP_URL);
+      return;
+    }
+    show("offline");
+    document.getElementById("offline-state").textContent =
+      "Checked " + HEALTH_URL + " - no answer.";
+  }
+
+  // OC_11285 P1.3 - FIRST RUN EXPLAINS THE FOLDER CHOICE.
+  // A reader who has never chosen a folder meets the reason before the app:
+  // what the folder is for, that it is confined, and that skipping is allowed
+  // (nothing is created until they pick one).
+  async function boot() {
+    if (tauri && tauri.core) {
+      const status = await tauri.core.invoke("workspace_status").catch(() => null);
+      if (status && !status.root) {
+        show("firstrun");
+        return;
+      }
+    }
+    await connect();
+  }
+
+  document.getElementById("firstrun-choose").addEventListener("click", async () => {
+    document.getElementById("firstrun-state").textContent = "Choose the folder in the dialog...";
+    try {
+      await tauri.core.invoke("workspace_choose");
+    } catch (_) {
+      document.getElementById("firstrun-state").textContent = "The folder could not be opened. Try again.";
+      return;
+    }
+    await connect();
+  });
+  document.getElementById("firstrun-skip").addEventListener("click", () => {
+    void connect();
+  });
+
+  document.getElementById("retry").addEventListener("click", connect);
+  document.getElementById("workspace").addEventListener("click", async () => {
+    if (tauri && tauri.core) {
+      await tauri.core.invoke("workspace_open_window").catch(() => {});
+    }
+  });
+
+  boot();
+</script>
+</body>
+</html>

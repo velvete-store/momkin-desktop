@@ -1,0 +1,236 @@
+{
+  "version": "1.1.287",
+  "note": "Pre-loaded tool and skill catalogue. Nothing here installs or runs without explicit user approval.",
+  "tools": [
+    {
+      "id": "git",
+      "name": "Git",
+      "category": "code",
+      "does": "Version control: clone, commit, branch and push repositories.",
+      "obtain": "Windows: winget install Git.Git | macOS: brew install git | Debian/Ubuntu: sudo apt-get install -y git",
+      "licence": "GPL-2.0-only",
+      "risk_class": "low",
+      "source_trust": "official",
+      "probe": "git",
+      "keywords": ["code", "version", "commit", "push", "clone", "repository"]
+    },
+    {
+      "id": "node",
+      "name": "Node.js",
+      "category": "code",
+      "does": "JavaScript and TypeScript runtime for web apps and build tools.",
+      "obtain": "Windows: winget install OpenJS.NodeJS.LTS | macOS: brew install node | Debian/Ubuntu: sudo apt-get install -y nodejs npm",
+      "licence": "MIT",
+      "risk_class": "low",
+      "source_trust": "official",
+      "probe": "node",
+      "keywords": ["code", "javascript", "typescript", "web", "build", "runtime"]
+    },
+    {
+      "id": "python",
+      "name": "Python 3",
+      "category": "code",
+      "does": "General-purpose scripting, automation, data and document tooling.",
+      "obtain": "Windows: winget install Python.Python.3.12 | macOS: brew install python | Debian/Ubuntu: sudo apt-get install -y python3 python3-pip",
+      "licence": "PSF-2.0",
+      "risk_class": "low",
+      "source_trust": "official",
+      "probe": "python",
+      "keywords": ["code", "script", "automation", "data", "python", "runtime"]
+    },
+    {
+      "id": "ffmpeg",
+      "name": "FFmpeg",
+      "category": "video",
+      "does": "Convert, trim, resize, caption and compress video and audio files.",
+      "obtain": "Windows: winget install Gyan.FFmpeg | macOS: brew install ffmpeg | Debian/Ubuntu: sudo apt-get install -y ffmpeg",
+      "licence": "LGPL-2.1-or-later (build dependent)",
+      "risk_class": "medium",
+      "source_trust": "official",
+      "probe": "ffmpeg",
+      "keywords": ["video", "render", "convert", "audio", "compress", "trim", "subtitles"]
+    },
+    {
+      "id": "handbrake",
+      "name": "HandBrake CLI",
+      "category": "video",
+      "does": "Batch video transcoding with presets for web and mobile sizes.",
+      "obtain": "Windows: winget install HandBrake.HandBrake.CLI | macOS: brew install handbrake | Debian/Ubuntu: sudo apt-get install -y handbrake-cli",
+      "licence": "GPL-2.0-only",
+      "risk_class": "medium",
+      "source_trust": "official",
+      "probe": "HandBrakeCLI",
+      "keywords": ["video", "transcode", "encode", "batch", "compress"]
+    },
+    {
+      "id": "yt-dlp",
+      "name": "yt-dlp",
+      "category": "video",
+      "does": "Download public video and audio from allowed sites for editing.",
+      "obtain": "Windows: winget install yt-dlp.yt-dlp | macOS: brew install yt-dlp | Debian/Ubuntu: sudo apt-get install -y yt-dlp",
+      "licence": "Unlicense",
+      "risk_class": "medium",
+      "source_trust": "community",
+      "probe": "yt-dlp",
+      "keywords": ["video", "download", "audio", "clip", "source"]
+    },
+    {
+      "id": "imagemagick",
+      "name": "ImageMagick",
+      "category": "images",
+      "does": "Convert, crop, resize and composite images from the command line.",
+      "obtain": "Windows: winget install ImageMagick.ImageMagick | macOS: brew install imagemagick | Debian/Ubuntu: sudo apt-get install -y imagemagick",
+      "licence": "ImageMagick License",
+      "risk_class": "medium",
+      "source_trust": "official",
+      "probe": "magick",
+      "keywords": ["image", "photo", "resize", "crop", "convert", "logo", "batch"]
+    },
+    {
+      "id": "inkscape",
+      "name": "Inkscape",
+      "category": "images",
+      "does": "Create and export vector graphics, logos and SVG assets.",
+      "obtain": "Windows: winget install Inkscape.Inkscape | macOS: brew install --cask inkscape | Debian/Ubuntu: sudo apt-get install -y inkscape",
+      "licence": "GPL-3.0-or-later",
+      "risk_class": "medium",
+      "source_trust": "official",
+      "probe": "inkscape",
+      "keywords": ["image", "vector", "svg", "logo", "graphic", "export"]
+    },
+    {
+      "id": "libreoffice",
+      "name": "LibreOffice",
+      "category": "documents",
+      "does": "Open, edit and convert documents, spreadsheets and presentations; exports PDF.",
+      "obtain": "Windows: winget install TheDocumentFoundation.LibreOffice | macOS: brew install --cask libreoffice | Debian/Ubuntu: sudo apt-get install -y libreoffice",
+      "licence": "MPL-2.0",
+      "risk_class": "medium",
+      "source_trust": "official",
+      "probe": "soffice",
+      "keywords": ["document", "documents", "word", "spreadsheet", "slides", "pdf", "office", "convert"]
+    },
+    {
+      "id": "pandoc",
+      "name": "Pandoc",
+      "category": "documents",
+      "does": "Convert Markdown, HTML and Word documents between formats.",
+      "obtain": "Windows: winget install JohnMacFarlane.Pandoc | macOS: brew install pandoc | Debian/Ubuntu: sudo apt-get install -y pandoc",
+      "licence": "GPL-2.0-or-later",
+      "risk_class": "low",
+      "source_trust": "official",
+      "probe": "pandoc",
+      "keywords": ["document", "documents", "markdown", "convert", "html", "docx", "report"]
+    },
+    {
+      "id": "tesseract",
+      "name": "Tesseract OCR",
+      "category": "documents",
+      "does": "Extract text from scanned images and PDF page images, including Arabic.",
+      "obtain": "Windows: winget install UB-Mannheim.TesseractOCR | macOS: brew install tesseract tesseract-lang | Debian/Ubuntu: sudo apt-get install -y tesseract-ocr tesseract-ocr-ara",
+      "licence": "Apache-2.0",
+      "risk_class": "low",
+      "source_trust": "official",
+      "probe": "tesseract",
+      "keywords": ["document", "documents", "ocr", "scan", "image", "text", "arabic"]
+    },
+    {
+      "id": "poppler",
+      "name": "Poppler PDF tools",
+      "category": "documents",
+      "does": "Render PDF pages to images and extract text from PDF files.",
+      "obtain": "Windows: winget install oschwartz10612.Poppler | macOS: brew install poppler | Debian/Ubuntu: sudo apt-get install -y poppler-utils",
+      "licence": "GPL-2.0-or-later",
+      "risk_class": "low",
+      "source_trust": "official",
+      "probe": "pdftoppm",
+      "keywords": ["document", "documents", "pdf", "render", "extract", "pages"]
+    },
+    {
+      "id": "weasyprint",
+      "name": "WeasyPrint",
+      "category": "documents",
+      "does": "Render HTML and CSS into print-ready PDF documents.",
+      "obtain": "All platforms: python -m pip install weasyprint",
+      "licence": "BSD-3-Clause",
+      "risk_class": "medium",
+      "source_trust": "official",
+      "probe": "weasyprint",
+      "keywords": ["document", "documents", "pdf", "html", "css", "invoice", "report"]
+    },
+    {
+      "id": "sqlite3",
+      "name": "SQLite",
+      "category": "business",
+      "does": "Local database for records, invoices, inventory and small business data.",
+      "obtain": "Windows: winget install SQLite.SQLite | macOS: brew install sqlite | Debian/Ubuntu: sudo apt-get install -y sqlite3",
+      "licence": "Public Domain",
+      "risk_class": "low",
+      "source_trust": "official",
+      "probe": "sqlite3",
+      "keywords": ["business", "database", "records", "inventory", "invoices", "data", "sql"]
+    },
+    {
+      "id": "gnucash",
+      "name": "GnuCash",
+      "category": "business",
+      "does": "Double-entry bookkeeping for accounts, invoices and small business books.",
+      "obtain": "Windows: winget install GnuCash.GnuCash | macOS: brew install --cask gnucash | Debian/Ubuntu: sudo apt-get install -y gnucash",
+      "licence": "GPL-2.0-or-later",
+      "risk_class": "medium",
+      "source_trust": "official",
+      "probe": "gnucash",
+      "keywords": ["business", "accounting", "bookkeeping", "invoices", "ledger", "finance"]
+    }
+  ],
+  "skills": [
+    {
+      "id": "code-build",
+      "name": "Code build",
+      "category": "code",
+      "does": "Build and preview web pages and small apps inside the code workspace.",
+      "how": "Built into Momkin; no install needed.",
+      "keywords": ["code", "website", "app", "page", "build", "html", "frontend"]
+    },
+    {
+      "id": "document-writer",
+      "name": "Documents & reports",
+      "category": "documents",
+      "does": "Draft and export long documents, reports and PDFs with Arabic support.",
+      "how": "Built into Momkin; no install needed.",
+      "keywords": ["document", "report", "pdf", "write", "letter", "proposal"]
+    },
+    {
+      "id": "slide-deck",
+      "name": "Slide decks",
+      "category": "documents",
+      "does": "Build a presentation deck and export slides as PDF or images.",
+      "how": "Built into Momkin; no install needed.",
+      "keywords": ["slides", "deck", "presentation", "powerpoint", "pitch"]
+    },
+    {
+      "id": "image-studio",
+      "name": "Images & logos",
+      "category": "images",
+      "does": "Generate images and logos, and organise image files in the workspace.",
+      "how": "Built into Momkin; no install needed.",
+      "keywords": ["image", "photo", "logo", "picture", "design", "illustration"]
+    },
+    {
+      "id": "video-studio",
+      "name": "Video & motion",
+      "category": "video",
+      "does": "Generate short clips and animate still images; finished files arrive in the workspace.",
+      "how": "Built into Momkin; no install needed.",
+      "keywords": ["video", "clip", "animation", "animate", "film", "reel"]
+    },
+    {
+      "id": "business-tools",
+      "name": "Business planning",
+      "category": "business",
+      "does": "Plan pricing, quotes, invoices and simple bookkeeping structures.",
+      "how": "Built into Momkin; no install needed.",
+      "keywords": ["business", "invoice", "quote", "price", "pricing", "budget", "plan", "accounting"]
+    }
+  ]
+}

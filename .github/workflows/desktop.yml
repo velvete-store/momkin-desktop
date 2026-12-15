@@ -1,0 +1,92 @@
+name: desktop
+
+# Every-Platform-From-One-Source (OC_11285 P1.1), now in the desktop's OWN repo
+# (OC_11288 P3). One Tauri 2 crate builds on three hosts:
+#   windows-latest -> MSI + NSIS .exe
+#   macos-latest   -> .dmg
+#   ubuntu-22.04   -> AppImage + .deb
+# Nothing is signed (stated in the summary; signing is a separate decision).
+# Release tags are independent of the web product: `desktop-v*`.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "desktop-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: momkin-desktop-windows
+          - os: macos-latest
+            artifact: momkin-desktop-macos
+          - os: ubuntu-22.04
+            artifact: momkin-desktop-linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version mirrors agree
+        run: python scripts/check_version.py
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Rust tests (folder protocol + permission layer)
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Linux webview and bundling dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf libssl-dev build-essential
+
+      - name: Build the installers
+        run: npx --yes @tauri-apps/cli@2 build --verbose
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+      - name: Publish the desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Momkin desktop ${GITHUB_REF_NAME#desktop-v}" \
+            --notes "Installers built from the desktop repository. Unsigned; see README for platform first-launch notes." \
+            release-assets
