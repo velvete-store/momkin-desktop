@@ -135,6 +135,13 @@ def main() -> int:
                 bpage.click('[data-testid="auth-submit"]')
                 bpage.wait_for_url("**/device**", timeout=45000)
             bpage.wait_for_selector('[data-testid="device-approve"]', timeout=45000)
+            # SSR HTML shows the form before React hydrates; clicking submit
+            # ahead of hydration triggers a native form reload (no POST) which
+            # looked like an intermittent approve timeout. Wait for hydration.
+            bpage.wait_for_function(
+                "() => { const b = document.querySelector('[data-testid=\"device-approve\"]'); return !!(b && Object.keys(b).some((k) => k.startsWith('__reactProps'))); }",
+                timeout=30000,
+            )
             bpage.wait_for_timeout(600)
             browser_code = (bpage.input_value('[data-testid="device-code-input"]') or "").strip()
             facts["browser"]["code"] = browser_code
