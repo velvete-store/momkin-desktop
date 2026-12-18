@@ -1,49 +1,70 @@
-# Momkin desktop shell (Tauri 2)
+# Momkin desktop (Tauri 2) - 1.1.303
 
-**Own repository since OC_11288 P3.** The desktop app lives outside the web
-product tree (`momkin` repo), with its own build and desktop release flow.
-Versioning starts from the 1.1.287 baseline that was moved here; future
-desktop releases use `desktop-v<VERSION>` tags independently of web releases.
-Desktop feature work is DEFERRED until the web product is finished; the design
-direction for the next desktop round is recorded in the web repo at
-`references/desktop/DESKTOP_DIRECTION.md`.
+**Own repository since OC_11288 P3.** Desktop releases use their own
+`desktop-v<VERSION>` tag independently of web releases.
 
-The real Momkin web app in a native window, plus the one thing a browser cannot
-give the reader: **a local workspace folder** the app may read and write,
-confined by construction.
+Momkin desktop is a calm, native shell around the Momkin account, a local
+workspace folder the app may read and write (confined by construction), and one
+persistent side Tools pane for files, preview, permissions and the catalogue.
 
-## What it is
+## What it is (OC 1.1.303 P1)
 
-- **The app you already have.** The window loads `https://momkin.ly/app`; the
-  session, the credits, the workspaces and the account are the product's own.
-- **A local workspace folder.** The reader picks a folder; the shell creates
-  ONE tidy structure inside it (`momkin-workspace/{README.md,projects,assets,exports,notes,.momkin}`)
-  and never touches anything outside it.
-- **Window chrome, menus, tray, single instance, deep links, honest offline card.**
-- **The folder protocol** (`src-tauri/src/main.rs::resolve_inside`): absolute
-  paths refused, `..`/root/prefix refused, canonicalised path must stay under
-  the canonical workspace root (junctions/symlinks cannot escape).
+- **Device-code browser sign-in.** First launch shows only the sign-in card:
+  "Sign in with your browser", a short human code (`ABCD-EFGH`, 10-minute TTL,
+  single use) and a button to open `https://momkin.ly/device`. The browser
+  opens the approval page, the reader signs in normally and sees the SAME code,
+  then approves. The app polls, receives its own access/refresh tokens ONCE and
+  stores them in the OS keychain (`keyring`; Windows Credential Manager target
+  `session.ly.momkin.desktop`). Tokens never touch localStorage or logs; no
+  password is ever typed into the desktop app.
+- **Native chrome, not 1990s chrome.** The OS draws the title bar; there is NO
+  File / View / Help menu bar. Commands live in the in-window chrome and the
+  `Ctrl/Cmd+K` palette.
+- **Sign-in first, folder in context.** No folder dialog is shown before the
+  reader knows where they are. Choosing a workspace folder is asked in context
+  when the reader opens Code, and the choice is remembered for the next run.
+- **One Tools area.** Assistant and Code have their own places in the sidebar;
+  every other tool lives behind ONE Tools entry in the persistent right pane
+  with a compact segmented strip: Files, Preview, Terminal (permissions /
+  commands / visible log), Catalogue.
+- **Native side preview.** Tabs keyed by workspace path, code/text renderer
+  with line numbers (`user-select: none` gutter, copy excludes numbers), wrap
+  toggle per tab, reload preserving scroll, bounded 1 MiB reads, images
+  (PNG/JPEG/GIF/WebP/BMP/ICO) inline; preview is browser-only and never enters
+  model context. Scope of the first version: code/text/markdown source/images;
+  HTML sandbox and PDF renderer are not built yet (stated, not faked).
+- **Density follows the pointer.** Fine-pointer desktop compact band by
+  default: sidebar 240 expanded / 56 collapsed, nav rows 32, controls 28-36
+  (mode 32), tabs/segments 28, inputs 32, Tools pane 360 (320-480 resizable),
+  composer min-height 56, base type 13 / secondary 12, radii 8/12/16, 16px
+  icons stroke 1.5. Both themes (light/dark) and both directions (ar/en, RTL
+  logical properties).
+- **Local workspace confinement.** The shell creates ONE tidy structure inside
+  the chosen folder (`momkin-workspace/{README.md,projects,assets,exports,notes,.momkin}`).
+  `resolve_inside` refuses absolute paths, traversal, and symlinks/junctions
+  that leave the root; reading/writing/running anything outside asks explicit
+  permission naming the exact path or command, and every attempt is logged.
+- **Honest scope note in the UI.** This first desktop shell focuses on native
+  sign-in, the local workspace, Tools and the side preview; assistant
+  conversation turns remain in the Momkin web app for now. The composer is the
+  one visual composer card with Project/Smart mode controls and no fake model
+  replies.
 
-## Bridge and permissions (web side lives in the `momkin` repo)
-
-- The web app's typed door is `frontend/src/lib/desktopBridge.ts`; the working
-  mode control lives INSIDE the web composer card (two icon buttons above the
-  mic row) and only renders when the Tauri bridge exists (OC_11288 P1).
-- Project/Smart permissions, pending prompt, grants (revocable), visible log
-  and the 15-tool catalogue are enforced here in Rust
-  (`src-tauri/src/permissions.rs`, `src-tauri/src/main.rs`) and surfaced by the
-  web composer surface when the bridge is present.
-- `tool-catalogue.json` carries the pre-loaded catalogue (code, video, images,
-  documents, business + 6 built-in skills). Installs are never remembered.
-
-## Build and run
+## Build and test
 
 ```bash
-python3 scripts/check_version.py          # VERSION == Cargo.toml == tauri.conf.json
-cd src-tauri && cargo test                # folder protocol + permission layer proof
-cd .. && npx --yes @tauri-apps/cli@2 build   # installers in src-tauri/target/release/bundle/
-# or: bash scripts/build.sh
+python3 scripts/check_version.py      # VERSION == Cargo.toml == tauri.conf.json
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo build --release --manifest-path src-tauri/Cargo.toml
+python probes/oc11303_ui_density.py --out ../momkin/agents_reports/shots/1.1.303/p1/dom
+python probes/oc11303_desktop_live_proof.py \
+  --exe src-tauri/target/release/momkin-desktop.exe \
+  --out ../momkin/agents_reports/shots/1.1.303/p1/desktop
 ```
+
+`MOMKIN_API_BASE` / `MOMKIN_WEB_BASE` are dev-only overrides used by local
+harnesses; production defaults are `https://api.momkin.ly/v1` and
+`https://momkin.ly`.
 
 Icons are derived from `src-tauri/icons/icon.png` by
 `python3 scripts/make_desktop_icons.py` (committed so a build needs no fetch).
@@ -51,19 +72,11 @@ Icons are derived from `src-tauri/icons/icon.png` by
 ## Release flow (this repository only)
 
 1. Bump `VERSION`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` together.
-2. Run `bash scripts/release.sh` (checks mirrors, `cargo test`, builds, writes
-   `dist/momkin-desktop-<VERSION>-sha256.txt`, tags `desktop-v<VERSION>`).
-3. Push the tag; `.github/workflows/desktop.yml` builds MSI/NSIS on Windows,
-   .dmg on macOS, AppImage/.deb on Ubuntu, uploads them and publishes the
-   GitHub release for the tag.
+2. Run `cargo test` and `cargo build --release`.
+3. Tag `desktop-v<VERSION>` on the release commit; `.github/workflows/desktop.yml`
+   builds installers on tag.
+4. Signing and auto-update remain unbuilt on purpose; no remote is configured
+   for this sibling repository, so the tag is local unless a remote is added.
 
 Nothing is signed (Windows SmartScreen, macOS Gatekeeper, Linux chmod note in
-web repo `data/skills/momkin-ship/SKILL.md` section 20). Auto-update remains
-unbuilt on purpose.
-
-## What remains (stated, not faked)
-
-- Signing, auto-update, native launch proof on this machine (no MSVC/SDK;
-  Linux/macOS launch proof), in-session offline interception.
-- The next desktop round's clean shell + persistent side preview spec is in
-  the web repo `references/desktop/DESKTOP_DIRECTION.md`.
+web repo `data/skills/momkin-ship/SKILL.md` section 20).

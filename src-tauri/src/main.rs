@@ -20,16 +20,15 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command as ProcessCommand;
 use std::sync::{Mutex, OnceLock};
 
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
 /// The web app this shell loads. The window is only a frame around it.
-const APP_URL: &str = "https://momkin.ly/app";
-const APP_ORIGIN: &str = "https://momkin.ly";
 /// The folder the shell creates INSIDE the folder the reader picks. Creating a
 /// named folder (never scattering files into someone's existing directory) is
 /// what makes the choice reversible with one delete.
@@ -39,6 +38,95 @@ const MAX_READ_BYTES: u64 = 1_048_576; // 1 MiB: text the UI can show, never a b
 /// The chosen workspace root, in memory. The durable copy lives in the app
 /// config dir (`workspace.json`); this is only the live handle.
 struct Workspace(Mutex<Option<PathBuf>>);
+
+/// OC 1.1.303 P1.1 - the live device-code flow. The desktop polls with its own
+/// device_code (never shown to the web page), and the tokens it receives are
+/// written to the OS keychain; the webview only ever sees the profile.
+#[derive(Default)]
+struct DeviceFlow(Mutex<Option<String>>);
+
+const KEYCHAIN_SERVICE: &str = "ly.momkin.desktop";
+const KEYCHAIN_ACCOUNT: &str = "session";
+
+fn api_base() -> String {
+    std::env::var("MOMKIN_API_BASE")
+        .unwrap_or_else(|_| "https://api.momkin.ly/v1".to_string())
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn web_base() -> String {
+    std::env::var("MOMKIN_WEB_BASE")
+        .unwrap_or_else(|_| "https://momkin.ly".to_string())
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn keychain_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())
+}
+
+fn read_keychain() -> Option<Value> {
+    let entry = keychain_entry().ok()?;
+    let raw = entry.get_password().ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+#[derive(Serialize, Clone, Debug)]
+struct PreviewPayload {
+    kind: String,
+    ext: String,
+    bytes: u64,
+    content: Option<String>,
+    data_url: Option<String>,
+    mime: Option<String>,
+}
+
+fn preview_payload(root: &Path, rel: &str) -> Result<PreviewPayload, String> {
+    let path = resolve_inside(root, rel)?;
+    let meta = fs::metadata(&path).map_err(|e| format!("unreadable: {e}"))?;
+    if !meta.is_file() {
+        return Err("that is a folder".into());
+    }
+    if meta.len() > MAX_READ_BYTES {
+        return Err("file is larger than 1 MiB".into());
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let mime = match ext.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "bmp" => Some("image/bmp"),
+        "ico" => Some("image/x-icon"),
+        _ => None,
+    };
+    if let Some(mime) = mime {
+        let bytes = fs::read(&path).map_err(|e| format!("unreadable: {e}"))?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return Ok(PreviewPayload {
+            kind: "image".into(),
+            ext,
+            bytes: meta.len(),
+            content: None,
+            data_url: Some(format!("data:{mime};base64,{encoded}")),
+            mime: Some(mime.to_string()),
+        });
+    }
+    let text = fs::read_to_string(&path).map_err(|e| format!("not a text file: {e}"))?;
+    Ok(PreviewPayload {
+        kind: "text".into(),
+        ext,
+        bytes: meta.len(),
+        content: Some(text),
+        data_url: None,
+        mime: Some("text/plain".into()),
+    })
+}
 
 #[derive(Serialize, Clone)]
 struct Entry {
@@ -233,6 +321,169 @@ fn save_root(app: &AppHandle, root: &Path) -> Result<(), String> {
 // ── commands ────────────────────────────────────────────────────────────────
 
 #[tauri::command]
+async fn auth_device_start(flow: State<'_, DeviceFlow>) -> Result<Value, String> {
+    let url = format!("{}/auth/device/start", api_base());
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(&url)
+        .header("Accept", "application/json")
+        .json(&json!({}))
+        .send()
+        .await
+        .map_err(|e| format!("network: {e}"))?;
+    let status = resp.status();
+    let body: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    if !status.is_success() {
+        let code = body
+            .get("error_code")
+            .and_then(Value::as_str)
+            .unwrap_or("ERR_DEVICE_UNAVAILABLE");
+        return Err(code.to_string());
+    }
+    let device_code = body
+        .get("device_code")
+        .and_then(Value::as_str)
+        .ok_or("ERR_DEVICE_UNAVAILABLE")?
+        .to_string();
+    if let Ok(mut guard) = flow.0.lock() {
+        *guard = Some(device_code);
+    }
+    Ok(json!({
+        "user_code": body.get("user_code").cloned().unwrap_or(Value::Null),
+        "verification_uri": body.get("verification_uri").cloned().unwrap_or(Value::Null),
+        "verification_uri_complete": body.get("verification_uri_complete").cloned().unwrap_or(Value::Null),
+        "expires_in": body.get("expires_in").cloned().unwrap_or(json!(600)),
+        "interval": body.get("interval").cloned().unwrap_or(json!(5)),
+    }))
+}
+
+#[tauri::command]
+async fn auth_device_poll(flow: State<'_, DeviceFlow>) -> Result<Value, String> {
+    let device_code = {
+        let guard = flow.0.lock().map_err(|_| "flow lock poisoned".to_string())?;
+        guard.clone().ok_or("ERR_DEVICE_EXPIRED")?
+    };
+    let url = format!("{}/auth/device/token", api_base());
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(&url)
+        .header("Accept", "application/json")
+        .json(&json!({ "device_code": device_code }))
+        .send()
+        .await
+        .map_err(|e| format!("network: {e}"))?;
+    let status = resp.status();
+    let body: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    if status.is_success() {
+        if body.get("status").and_then(Value::as_str) == Some("approved") {
+            let user = body.get("user").cloned().unwrap_or(Value::Null);
+            let session = json!({
+                "access_token": body.get("access_token").cloned().unwrap_or(Value::Null),
+                "refresh_token": body.get("refresh_token").cloned().unwrap_or(Value::Null),
+                "user": user,
+            });
+            let entry = keychain_entry()?;
+            entry
+                .set_password(&session.to_string())
+                .map_err(|e| format!("keychain: {e}"))?;
+            if let Ok(mut guard) = flow.0.lock() {
+                *guard = None;
+            }
+            return Ok(json!({ "status": "approved", "user": user }));
+        }
+        return Ok(json!({
+            "status": "pending",
+            "expires_in": body.get("expires_in").cloned().unwrap_or(json!(0)),
+        }));
+    }
+    let code = body
+        .get("error_code")
+        .and_then(Value::as_str)
+        .unwrap_or("ERR_DEVICE_UNAVAILABLE")
+        .to_string();
+    if matches!(
+        code.as_str(),
+        "ERR_DEVICE_EXPIRED" | "ERR_DEVICE_USED" | "ERR_DEVICE_DENIED"
+    ) {
+        if let Ok(mut guard) = flow.0.lock() {
+            *guard = None;
+        }
+    }
+    Ok(json!({ "status": "error", "error_code": code }))
+}
+
+#[tauri::command]
+fn auth_session() -> Option<Value> {
+    let session = read_keychain()?;
+    let token = session.get("access_token").and_then(Value::as_str)?;
+    if token.is_empty() {
+        return None;
+    }
+    Some(session.get("user").cloned().unwrap_or(Value::Null))
+}
+
+#[tauri::command]
+fn auth_sign_out(flow: State<DeviceFlow>) -> Result<(), String> {
+    if let Ok(entry) = keychain_entry() {
+        let _ = entry.delete_credential();
+    }
+    if let Ok(mut guard) = flow.0.lock() {
+        *guard = None;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with(&web_base()) || trimmed.starts_with("https://momkin.ly")) {
+        return Err("only Momkin web pages can be opened".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", trimmed])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn workspace_preview(
+    state: State<Workspace>,
+    rel: String,
+) -> Result<PreviewPayload, String> {
+    let root = state
+        .0
+        .lock()
+        .map_err(|_| "workspace lock poisoned".to_string())?
+        .clone()
+        .ok_or("no workspace chosen yet")?;
+    preview_payload(&root, &rel)
+}
+
+#[tauri::command]
 fn workspace_status(state: State<Workspace>) -> WorkspaceStatus {
     let root = state.0.lock().ok().and_then(|guard| guard.clone());
     status_for(root)
@@ -261,18 +512,12 @@ fn workspace_choose(app: AppHandle) {
                         *guard = Some(root.clone());
                     }
                     let _ = handle.emit("workspace-chosen", status_for(Some(root)));
-                    let _ = open_workspace(&handle);
                 }
                 None => {
                     let _ = handle.emit("workspace-error", "that folder is not readable".to_string());
                 }
             }
         });
-}
-
-#[tauri::command]
-fn workspace_open_window(app: AppHandle) -> Result<(), String> {
-    open_workspace(&app).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1182,40 +1427,25 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
         focus_main(app);
         return Ok(());
     }
-    // The bootstrap page is LOCAL: it checks reachability, shows an honest
-    // offline card when the network is down, and hands the window to the real
-    // app when it is up.
+    // OC 1.1.303 P1.2 - Native-Not-Nostalgic: the local shell is the app, the
+    // OS draws the title bar and window controls, and there is NO application
+    // menu bar (no File / View / Help). Commands live in the shell chrome.
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Momkin")
-        .inner_size(1440.0, 900.0)
-        .min_inner_size(1024.0, 700.0)
+        .inner_size(1120.0, 650.0)
+        .min_inner_size(960.0, 600.0)
         .resizable(true)
+        .decorations(true)
         .build()?;
     let _ = window.set_focus();
     Ok(())
 }
 
-fn open_workspace(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(window) = app.get_webview_window("workspace") {
-        let _ = window.show();
-        let _ = window.set_focus();
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(app, "workspace", WebviewUrl::App("workspace.html".into()))
-        .title("Momkin - Workspace")
-        .inner_size(1000.0, 740.0)
-        .min_inner_size(720.0, 520.0)
-        .build()?;
-    Ok(())
-}
-
 fn navigate(app: &AppHandle, url: &str) {
-    if let Some(window) = app.get_webview_window("main") {
-        if let Ok(parsed) = url.parse() {
-            let _ = window.navigate(parsed);
-        }
-        let _ = window.set_focus();
-    }
+    // Deep links never hijack the local shell into a remote page: the shell
+    // receives the target as an event and stays in control of its own chrome.
+    let _ = app.emit("deep-link", url.to_string());
+    focus_main(app);
 }
 
 /// `momkin://pricing` -> `https://momkin.ly/pricing`; `momkin://app` -> the app.
@@ -1223,54 +1453,12 @@ fn deep_link_target(raw: &str) -> Option<String> {
     let rest = raw.strip_prefix("momkin://")?;
     let path = rest.trim_start_matches('/');
     if path.is_empty() {
-        return Some(APP_URL.to_string());
+        return Some(format!("{}/app", web_base()));
     }
     if path == "app" || path.starts_with("app/") || path.starts_with("app?") {
-        return Some(format!("{APP_ORIGIN}/{path}"));
+        return Some(format!("{}/{path}", web_base()));
     }
-    Some(format!("{APP_ORIGIN}/{path}"))
-}
-
-fn handle_menu(app: &AppHandle, id: &str) {
-    match id {
-        "workspace-choose" => workspace_choose(app.clone()),
-        "workspace-open" => {
-            let _ = open_workspace(app);
-        }
-        "app-home" => navigate(app, APP_URL),
-        "app-reload" => {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.eval("window.location.reload()");
-            }
-        }
-        "app-about" => {
-            let _ = app.emit(
-                "app-about",
-                "Momkin desktop 1.1.287 - the web app plus a local workspace folder, Project and Smart modes, and a permission layer.",
-            );
-        }
-        "app-quit" => app.exit(0),
-        _ => {}
-    }
-}
-
-fn build_menu(app: &AppHandle) -> tauri::Result<()> {
-    let file = SubmenuBuilder::new(app, "File")
-        .item(&MenuItemBuilder::with_id("workspace-choose", "Choose workspace folder...").build(app)?)
-        .item(&MenuItemBuilder::with_id("workspace-open", "Open workspace window").build(app)?)
-        .separator()
-        .item(&MenuItemBuilder::with_id("app-quit", "Quit").build(app)?)
-        .build()?;
-    let view = SubmenuBuilder::new(app, "View")
-        .item(&MenuItemBuilder::with_id("app-home", "Momkin home").build(app)?)
-        .item(&MenuItemBuilder::with_id("app-reload", "Reload").build(app)?)
-        .build()?;
-    let help = SubmenuBuilder::new(app, "Help")
-        .item(&MenuItemBuilder::with_id("app-about", "About Momkin").build(app)?)
-        .build()?;
-    let menu = MenuBuilder::new(app).items(&[&file, &view, &help]).build()?;
-    app.set_menu(menu)?;
-    Ok(())
+    Some(format!("{}/{path}", web_base()))
 }
 
 fn main() {
@@ -1288,11 +1476,17 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
         .manage(Workspace(Mutex::new(None)))
+        .manage(DeviceFlow::default())
         .manage(Mutex::new(PermissionStore::default()))
         .invoke_handler(tauri::generate_handler![
+            auth_device_start,
+            auth_device_poll,
+            auth_session,
+            auth_sign_out,
+            open_external_url,
+            workspace_preview,
             workspace_status,
             workspace_choose,
-            workspace_open_window,
             workspace_set,
             workspace_list,
             workspace_read,
@@ -1320,17 +1514,10 @@ fn main() {
                     *guard = Some(root);
                 }
             }
-            build_menu(&handle)?;
-            handle.on_menu_event(|app, event| {
-                handle_menu(app, event.id().as_ref());
-            });
-
             let tray_open = MenuItemBuilder::with_id("tray-open", "Open Momkin").build(&handle)?;
-            let tray_workspace =
-                MenuItemBuilder::with_id("tray-workspace", "Workspace folder").build(&handle)?;
             let tray_quit = MenuItemBuilder::with_id("tray-quit", "Quit").build(&handle)?;
             let tray_menu = MenuBuilder::new(&handle)
-                .items(&[&tray_open, &tray_workspace, &tray_quit])
+                .items(&[&tray_open, &tray_quit])
                 .build()?;
             let mut tray = TrayIconBuilder::with_id("momkin-tray")
                 .tooltip("Momkin")
@@ -1338,9 +1525,6 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "tray-open" => focus_main(app),
-                    "tray-workspace" => {
-                        let _ = open_workspace(app);
-                    }
                     "tray-quit" => app.exit(0),
                     _ => {}
                 })
@@ -1380,11 +1564,6 @@ fn main() {
             }
 
             create_main(&handle)?;
-            // An operator (or a proof harness) can open straight into the local
-            // workspace: `momkin-desktop.exe --workspace`.
-            if std::env::args().any(|arg| arg == "--workspace") {
-                let _ = open_workspace(&handle);
-            }
             Ok(())
         })
         .run(tauri::generate_context!())
