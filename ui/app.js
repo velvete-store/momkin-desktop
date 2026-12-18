@@ -387,6 +387,7 @@
     slashItems: [],
     slashIndex: 0,
     turnSeq: 0,
+    turns: [],
     pending: new Map(),
     paletteItems: [],
     paletteIndex: 0,
@@ -478,6 +479,7 @@
     renderCatalogue();
     renderComposerChips();
     if (state.slashOpen) renderSlash();
+    relocalizeTurns();
     refreshPendingCards();
   }
 
@@ -1304,6 +1306,18 @@
     }
   }
 
+  function relocalizeTurns() {
+    for (const turn of state.turns || []) {
+      if (!turn || !turn.ui) continue;
+      for (const item of turn.ui.rows) {
+        const titleEl = item.main.querySelector('.tool-title');
+        if (titleEl) titleEl.textContent = t(item.titleKey);
+        setToolRow(turn, item, item.el.dataset.status, undefined);
+      }
+      updateActivity(turn);
+    }
+  }
+
   function setActivityOpen(turn, open, manual) {
     if (!turn || !turn.ui) return;
     if (manual !== undefined) turn.ui.manual = manual;
@@ -1417,6 +1431,7 @@
     };
     hydrateIcons(block);
     const turn = { id: turnId, ui };
+    state.turns.push(turn);
     ui.trigger.addEventListener('click', () => {
       setActivityOpen(turn, !ui.open, true);
       updateActivity(turn);

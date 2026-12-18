@@ -314,11 +314,16 @@ def main() -> int:
             page.click('[data-testid="seg-files"]')
 
             # ---- Composer slash: tool invocation asks in-turn (denied, nothing installed) ----
-            page.fill('[data-testid="composer-input"]', "/git")
-            page.wait_for_selector('[data-testid="slash-item-git"]', timeout=8000)
+            page.fill('[data-testid="composer-input"]', "/")
+            page.wait_for_selector('[data-testid="slash-group-skill"]', timeout=8000)
+            page.wait_for_selector('[data-testid="slash-group-tool"]', timeout=8000)
             facts["tools"]["slash_group_skills"] = page.locator('[data-testid="slash-group-skill"]').count()
             facts["tools"]["slash_group_tools"] = page.locator('[data-testid="slash-group-tool"]').count()
             facts["captures"].append(capture(hwnd, out / "13_slash_menu_en_dark.png"))
+            page.fill('[data-testid="composer-input"]', "/git")
+            page.wait_for_selector('[data-testid="slash-item-git"]', timeout=8000)
+            facts["tools"]["slash_filtered_tool_group"] = page.locator('[data-testid="slash-group-tool"]').count()
+            facts["tools"]["slash_filtered_git_item"] = page.locator('[data-testid="slash-item-git"]').count()
             page.press('[data-testid="composer-input"]', "Enter")
             page.wait_for_selector('[data-testid="composer-chip-tool-git"]', timeout=5000)
             facts["tools"]["tool_chip_added"] = page.locator('[data-testid="composer-chip-tool-git"]').is_visible()
@@ -426,7 +431,7 @@ def main() -> int:
             "deny_rows_status": facts["permission"]["deny_rows"] == [{"kind": "read", "status": "denied"}, {"kind": "list", "status": "done"}],
             "deny_summary_excludes_denied": "Checked workspace" in facts["permission"]["deny_activity_title"] and "Read files" not in facts["permission"]["deny_activity_title"],
             "log_reachable": facts["permission"]["log_has_approved"] and facts["permission"]["log_has_denied"],
-            "slash_menu_groups": facts["tools"]["slash_group_skills"] == 1 and facts["tools"]["slash_group_tools"] == 1 and facts["tools"]["tool_chip_added"],
+            "slash_menu_groups": facts["tools"]["slash_group_skills"] == 1 and facts["tools"]["slash_group_tools"] == 1 and facts["tools"]["slash_filtered_tool_group"] == 1 and facts["tools"]["slash_filtered_git_item"] == 1 and facts["tools"]["tool_chip_added"],
             "tool_asks_in_turn": facts["tools"]["install_pending_target"].startswith("winget install Git") and facts["tools"]["install_no_session_button"] and "Install Git" in facts["tools"]["install_pending_reason"],
             "tool_deny_installs_nothing": facts["tools"]["install_deny_badge"] == "Denied" and facts["tools"]["install_not_run"] and "nothing was installed" in facts["tools"]["install_deny_answer"] and "checked inside your workspace" in facts["tools"]["install_deny_answer"],
             "skill_directive_on_turn": "Skill directive" in facts["tools"]["skill_answer"] and facts["tools"]["skill_row_status"] == "done",
