@@ -355,10 +355,11 @@ def main() -> int:
               const nav = [...document.querySelectorAll('.nav-row')].map(x => x.dataset.nav);
               const icons = [...document.querySelectorAll('svg.ic')].map((svg) => {
                 const r = svg.getBoundingClientRect();
+                if (!r || r.width <= 0) return null;
                 const vb = svg.viewBox.baseVal.width || 24;
                 const cs = getComputedStyle(svg);
                 return { w: r.width, attr: parseFloat(svg.getAttribute('stroke-width') || '0'), computed: parseFloat(cs.strokeWidth || '0'), effective: parseFloat(cs.strokeWidth || '0') * r.width / vb };
-              });
+              }).filter(Boolean);
               return {
                 viewport: { w: innerWidth, h: innerHeight },
                 sidebar: rect('[data-testid="sidebar"]'),
