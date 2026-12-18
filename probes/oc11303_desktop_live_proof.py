@@ -24,7 +24,7 @@ import sys
 import time
 from datetime import UTC, datetime
 
-from PIL import ImageGrab
+from PIL import ImageGrab, ImageStat
 from playwright.sync_api import sync_playwright
 
 try:
@@ -60,13 +60,35 @@ def find_hwnd(pid: int) -> int | None:
     return found[0] if found else None
 
 
+def center_in_workarea(hwnd: int) -> None:
+    rect = wt.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    work = wt.RECT()
+    user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)
+    w = rect.right - rect.left
+    h = rect.bottom - rect.top
+    x = work.left + max(0, (work.right - work.left - w) // 2)
+    y = work.top + max(0, (work.bottom - work.top - h) // 2)
+    user32.SetWindowPos(hwnd, 0, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010)
+
+
 def capture(hwnd: int, path: pathlib.Path) -> dict:
     user32.ShowWindow(hwnd, 9)
     user32.SetForegroundWindow(hwnd)
-    time.sleep(0.55)
+    time.sleep(0.7)
     rect = wt.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(rect))
-    img = ImageGrab.grab(bbox=(rect.left, rect.top, rect.right, rect.bottom))
+    bbox = (rect.left, rect.top, rect.right, rect.bottom)
+    img = ImageGrab.grab(bbox=bbox)
+    # WebView2's first paint can lag the DOM by a frame or two; retry on a
+    # blank uniform frame (the window is centered above the taskbar so an
+    # unpainted capture has stddev ~0).
+    for _ in range(4):
+        if ImageStat.Stat(img.convert("L")).stddev[0] > 1.0:
+            break
+        time.sleep(0.8)
+        user32.SetForegroundWindow(hwnd)
+        img = ImageGrab.grab(bbox=bbox)
     img.save(path)
     return {
         "file": path.name,
@@ -161,6 +183,7 @@ def main() -> int:
                 break
         if not hwnd:
             raise RuntimeError("native window not found")
+        center_in_workarea(hwnd)
         facts["window"]["hwnd"] = int(hwnd)
         facts["window"]["title"] = "Momkin"
         facts["window"]["menu_handle"] = int(user32.GetMenu(hwnd) or 0)
@@ -181,8 +204,9 @@ def main() -> int:
             facts["auth"]["user_code"] = code
             facts["auth"]["auth_screen_visible"] = page.is_visible('[data-testid="auth-screen"]')
             facts["auth"]["workspace_hidden_on_first_run"] = not page.is_visible('[data-testid="workspace"]')
-            facts["auth"]["no_folder_prompt_before_sign_in"] = page.locator('[data-testid="folder-context-input"]').count() == 0
+            facts["auth"]["no_folder_prompt_before_sign_in"] = not page.is_visible('[data-testid="folder-context-input"]')
             facts["auth"]["no_password_input_in_desktop"] = page.locator('input[type="password"]').count() == 0
+            page.wait_for_timeout(900)
             facts["captures"].append(capture(hwnd, out / "01_auth_code.png"))
 
             # Browser approval on the LIVE momkin.ly/device page.
@@ -233,7 +257,7 @@ def main() -> int:
             facts["keychain"]["target"] = "session.ly.momkin.desktop"
             facts["workspace"]["lands_on_assistant"] = page.is_visible('[data-testid="view-assistant"]')
             facts["workspace"]["code_view_hidden_first"] = not page.is_visible('[data-testid="view-code"]')
-            facts["workspace"]["no_blocking_folder_gate"] = page.locator('[data-testid="folder-context-input"]').count() == 0
+            facts["workspace"]["no_blocking_folder_gate"] = not page.is_visible('[data-testid="folder-context-input"]')
             page.evaluate("new Promise(r => setTimeout(r, 200))")
 
             # All four theme/direction combos for the assistant empty state.

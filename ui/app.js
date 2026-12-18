@@ -98,6 +98,9 @@
       perm_needed: 'Permission needed',
       perm_source: 'Source',
       perm_risk: 'risk',
+      perm_reason_read_outside: 'Read the file at {path} because it is outside your project folder.',
+      perm_reason_write_outside: 'Write to {path} because it is outside your project folder.',
+      perm_reason_execute: 'Run this exact command: {path}',
       project_mode: 'Project mode',
       smart_mode: 'Smart mode',
       project_hint: 'Everything stays inside your chosen folder. Anything outside asks your permission, naming the exact path or command.',
@@ -212,6 +215,9 @@
       perm_needed: 'الإذن مطلوب',
       perm_source: 'المصدر',
       perm_risk: 'الخطورة',
+      perm_reason_read_outside: 'قراءة الملف في {path} لأنه خارج مجلد مشروعك.',
+      perm_reason_write_outside: 'الكتابة إلى {path} لأنه خارج مجلد مشروعك.',
+      perm_reason_execute: 'شغّل هذا الأمر الدقيق: {path}',
       project_mode: 'وضع المشروع',
       smart_mode: 'الوضع الذكي',
       project_hint: 'كل شيء يبقى داخل مجلدك المختار. أي شيء خارجه يطلب إذنك باسم المسار أو الأمر الدقيق.',
@@ -298,8 +304,14 @@
     renderPermissions();
     renderModeSummary();
     renderFilesCrumbs();
+    renderFilesList();
     renderPreview();
     renderCatalogue();
+    const pendingRows = (state.perm && state.perm.pending) || [];
+    for (const row of pendingRows) {
+      if (row.kind === 'read_outside' || row.kind === 'write_outside') setResult('outside-result', t('outside_waiting'));
+      else if (row.kind === 'execute') setResult('command-result', t('command_waiting'));
+    }
   }
 
   // ── Auth ────────────────────────────────────────────────────────────────
@@ -983,7 +995,10 @@
         target.dir = 'ltr';
         target.textContent = row.target;
         const reason = document.createElement('p');
-        reason.textContent = row.reason;
+        const reasonKey = row.kind === 'read_outside' ? 'perm_reason_read_outside'
+          : row.kind === 'write_outside' ? 'perm_reason_write_outside'
+          : row.kind === 'execute' ? 'perm_reason_execute' : null;
+        reason.textContent = reasonKey ? t(reasonKey, { path: row.target }) : row.reason;
         const actions = document.createElement('div');
         actions.className = 'row-actions';
         const allowOnce = document.createElement('button');
