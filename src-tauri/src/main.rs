@@ -444,6 +444,25 @@ fn auth_sign_out(flow: State<DeviceFlow>) -> Result<(), String> {
     Ok(())
 }
 
+/// Extract the rotated refresh token from the response Set-Cookie headers.
+/// The server writes `momkin_refresh=<token>; HttpOnly; ...`; the native
+/// shell keeps it in the OS keychain and never hands it to the web page.
+fn rotated_refresh_from_set_cookies(cookies: &[String]) -> Option<String> {
+    for raw in cookies {
+        let first = raw.split(';').next().unwrap_or("").trim();
+        let Some((name, value)) = first.split_once('=') else {
+            continue;
+        };
+        if name.trim() == "momkin_refresh" {
+            let value = value.trim();
+            if !value.is_empty() {
+                return Some(value.to_string());
+            }
+        }
+    }
+    None
+}
+
 /// OC_11308 P0.1 - the real web app is the product surface. The keychain holds
 /// the long-lived refresh credential; this command trades it (server-side body
 /// refresh, the documented legacy native-client path) for a fresh short-lived
@@ -470,6 +489,19 @@ async fn desktop_session_refresh() -> Result<Value, String> {
         .await
         .map_err(|_| "ERR_SESSION_REFRESH_UNAVAILABLE".to_string())?;
     let status = resp.status();
+    // OC_11308 live-proof find: `/auth/refresh` no longer echoes the rotated
+    // refresh token in the JSON body (body field is intentionally empty); the
+    // new credential is written to the httpOnly `momkin_refresh` cookie. Read
+    // the rotated value from Set-Cookie and store it in the OS keychain, or the
+    // next refresh after the server grace window would replay the orphaned old
+    // token, get 401, and sign the reader out.
+    let set_cookies: Vec<String> = resp
+        .headers()
+        .get_all(reqwest::header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .map(str::to_string)
+        .collect();
     let body: Value = resp.json().await.unwrap_or_else(|_| json!({}));
     if status.is_success() {
         let access = body
@@ -478,11 +510,13 @@ async fn desktop_session_refresh() -> Result<Value, String> {
             .filter(|value| !value.is_empty())
             .ok_or_else(|| "ERR_SESSION_REFRESH_UNAVAILABLE".to_string())?;
         session["access_token"] = json!(access);
-        if let Some(rotated) = body
+        let rotated = body
             .get("refresh_token")
             .and_then(Value::as_str)
             .filter(|value| !value.is_empty())
-        {
+            .map(str::to_string)
+            .or_else(|| rotated_refresh_from_set_cookies(&set_cookies));
+        if let Some(rotated) = rotated {
             session["refresh_token"] = json!(rotated);
         }
         let entry = keychain_entry()?;
@@ -2078,6 +2112,21 @@ mod protocol_tests {
         fs::write(root.join("notes/keep.md"), "mine").unwrap();
         ensure_structure(&root).unwrap();
         assert_eq!(fs::read_to_string(root.join("notes/keep.md")).unwrap(), "mine");
+    }
+
+    #[test]
+    fn rotated_refresh_is_read_from_the_httponly_cookie_not_only_the_body() {
+        let cookies = vec![
+            "other=1; Path=/".to_string(),
+            "momkin_refresh=eyJhbGciOi.rotated; HttpOnly; Secure; SameSite=Lax; Path=/v1/auth".to_string(),
+        ];
+        assert_eq!(
+            rotated_refresh_from_set_cookies(&cookies).as_deref(),
+            Some("eyJhbGciOi.rotated")
+        );
+        assert_eq!(rotated_refresh_from_set_cookies(&[]), None);
+        let empty = vec!["momkin_refresh=; Path=/v1/auth".to_string()];
+        assert_eq!(rotated_refresh_from_set_cookies(&empty), None);
     }
 
     #[test]
