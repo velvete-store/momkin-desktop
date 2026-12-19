@@ -1,4 +1,4 @@
-# Momkin desktop (Tauri 2) - 1.1.306
+# Momkin desktop (Tauri 2) - 1.1.307
 
 **Own repository since OC_11288 P3.** Desktop releases use their own
 `desktop-v<VERSION>` tag independently of web releases.
@@ -6,6 +6,18 @@
 Momkin desktop is a calm, native shell around the Momkin account, a local
 workspace folder the app may read and write (confined by construction), and one
 persistent side Tools pane for files, preview, permissions and the catalogue.
+
+## What changed in 1.1.307 (OC_11307 P0.2)
+
+- The one composer chip menu is honest: the desktop shell cannot run model
+  turns, so the fake disabled Engine / Effort controls are gone. The chip reads
+  `{mode} · Local workspace` (no fake "Auto" effort) and the menu's second
+  section says plainly: model turns, model tier and effort run in the Momkin
+  web app; this desktop shell runs local workspace actions only, each with your
+  permission. A real "Open Momkin web app" action opens https://momkin.ly/app.
+- Proof (`probes/oc11306_composer_probe.py`): 209/209 checks, 40 captures; the
+  submit audit shows a chat submit sends ZERO fetch/invoke calls and no tier or
+  effort field - what the desktop actually sends is a local scope note.
 
 ## What changed in 1.1.306 (OC_11306 P3)
 

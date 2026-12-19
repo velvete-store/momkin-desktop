@@ -44,28 +44,26 @@
       folder_chosen: 'Folder: {name}',
       composer_hint: 'Enter to send · Shift+Enter for a new line',
       composer_placeholder: 'Message Momkin…',
-      mode_chip_title: 'Composer options',
+      mode_chip_title: 'Workspace mode',
       close_label: 'Close',
-      mode_chip_label: '{mode} · {engine} · {effort}',
+      mode_chip_label: '{mode} · {engine}',
       mode_label: 'Mode',
       mode_project: 'Project',
       mode_smart: 'Smart',
       mode_project_guide: 'Inside the folder only. Every outside action asks your permission first.',
       mode_smart_guide: 'Inspect installed tools and propose a route. Anything outside still asks your permission first.',
-      engine_label: 'Engine',
       engine_local: 'Local workspace',
-      engine_guide: 'This desktop build executes local workspace actions. Cloud engines run in the Momkin web app.',
-      effort_label: 'Effort',
-      effort_auto: 'Auto',
-      effort_guide: 'Local actions are deterministic; Auto uses the smallest inspection needed.',
+      model_scope_label: 'Model tier and effort',
+      model_scope_guide: 'Model turns, model tier and effort run in the Momkin web app. This desktop shell does not run model turns; it runs local workspace actions only, each with your permission.',
+      open_web_models: 'Open Momkin web app',
       swarm_label: 'Swarm',
-      swarm_unavailable: 'Swarm runs in the Momkin web app; this desktop build executes local turns only.',
+      swarm_unavailable: 'Swarm runs in the Momkin web app; this desktop build executes local actions only.',
       composer_plus: 'Add',
       composer_plus_skills: 'Skills and tools',
       composer_plus_folder: 'Workspace folder',
       composer_mic: 'Voice input',
       mic_unavailable: 'Voice input is not available in this desktop build.',
-      composer_scope: '{name} turns stay in the Momkin web app for now. This desktop shell handles your folder, preview and local workspace actions.',
+      composer_scope: '{name} model turns (including model tier and effort) stay in the Momkin web app. This desktop shell handles your folder, preview and local workspace actions.',
       seg_files: 'Files',
       seg_preview: 'Preview',
       seg_terminal: 'Terminal',
@@ -143,7 +141,7 @@
       preview_tab_loading: 'Loading preview…',
       auth_copy_failed: 'Could not copy automatically — select the code above.',
       cmd_go: 'Go to {name}',
-      composer_scope: '{name} turns stay in the Momkin web app for now. This desktop shell handles your folder, preview and local workspace actions.',
+      composer_scope: '{name} model turns (including model tier and effort) stay in the Momkin web app. This desktop shell handles your folder, preview and local workspace actions.',
       code_agent_placeholder: 'Try “read <path>” or “run <command>”',
       outside_hint: 'Actions are asked inside the conversation. Type “read <path>” or “run <command>” in the composer; the agent asks your permission in its turn.',
       agent_local_help: 'I handle local workspace actions here. Try “read <path>” or “run <command>”. {name} turns stay in the web app for now.',
@@ -240,28 +238,26 @@
       folder_chosen: 'المجلد: {name}',
       composer_hint: 'Enter للإرسال · Shift+Enter لسطر جديد',
       composer_placeholder: 'راسل Momkin…',
-      mode_chip_title: 'خيارات المحرّر',
+      mode_chip_title: 'وضع مساحة العمل',
       close_label: 'إغلاق',
-      mode_chip_label: '{mode} · {engine} · {effort}',
+      mode_chip_label: '{mode} · {engine}',
       mode_label: 'الوضع',
       mode_project: 'مشروع',
       mode_smart: 'ذكي',
       mode_project_guide: 'داخل المجلد فقط. كل إجراء خارجه يطلب إذنك أولاً.',
       mode_smart_guide: 'يفحص الأدوات المثبتة ويقترح مساراً. أي إجراء خارجي يظل يطلب إذنك أولاً.',
-      engine_label: 'المحرّك',
       engine_local: 'مساحة العمل المحلية',
-      engine_guide: 'ينفّذ هذا التطبيق إجراءات مساحة العمل المحلية. المحركات السحابية تعمل في تطبيق الويب.',
-      effort_label: 'الجهد',
-      effort_auto: 'تلقائي',
-      effort_guide: 'الإجراءات المحلية محددة؛ تلقائي يستخدم أقل فحص لازم.',
+      model_scope_label: 'النموذج والمستوى والجهد',
+      model_scope_guide: 'أدوار النموذج واختيار النموذج والمستوى والجهد تعمل في تطبيق مومكين على الويب. هذا التطبيق المكتبي لا ينفّذ أدوار النموذج؛ ينفّذ إجراءات محلية في مساحة العمل فقط، وكل إجراء بإذنك.',
+      open_web_models: 'افتح تطبيق مومكين على الويب',
       swarm_label: 'السرب',
-      swarm_unavailable: 'السرب يعمل في تطبيق الويب؛ هذا التطبيق ينفّذ الجولات المحلية فقط.',
+      swarm_unavailable: 'السرب يعمل في تطبيق الويب؛ هذا التطبيق ينفّذ الإجراءات المحلية فقط.',
       composer_plus: 'إضافة',
       composer_plus_skills: 'المهارات والأدوات',
       composer_plus_folder: 'مجلد العمل',
       composer_mic: 'إدخال صوتي',
       mic_unavailable: 'الإدخال الصوتي غير متاح في هذا الإصدار المكتبي.',
-      composer_scope: 'تبقى محادثات {name} في تطبيق الويب Momkin حالياً. هذه النسخة من سطح المكتب تدير مجلدك ومعاينتك وإجراءات مساحة العمل المحلية.',
+      composer_scope: 'تبقى أدوار النموذج في {name} (مع اختيار النموذج والمستوى والجهد) في تطبيق الويب Momkin. هذه النسخة من سطح المكتب تدير مجلدك ومعاينتك وإجراءات مساحة العمل المحلية.',
       seg_files: 'الملفات',
       seg_preview: 'المعاينة',
       seg_terminal: 'الطرفية',
@@ -339,7 +335,7 @@
       preview_tab_loading: 'جارٍ تحميل المعاينة…',
       auth_copy_failed: 'تعذّر النسخ تلقائياً — حدّد الرمز أعلاه.',
       cmd_go: 'اذهب إلى {name}',
-      composer_scope: 'تبقى محادثات {name} في تطبيق الويب Momkin حالياً. هذه النسخة من سطح المكتب تدير مجلدك ومعاينتك وإجراءات مساحة العمل المحلية.',
+      composer_scope: 'تبقى أدوار النموذج في {name} (مع اختيار النموذج والمستوى والجهد) في تطبيق الويب Momkin. هذه النسخة من سطح المكتب تدير مجلدك ومعاينتك وإجراءات مساحة العمل المحلية.',
       code_agent_placeholder: 'جرّب «اقرأ <المسار>» أو «شغّل <الأمر>»',
       outside_hint: 'تُطلب الأذونات داخل المحادثة. اكتب «اقرأ <المسار>» أو «شغّل <الأمر>» في مربع الرسالة؛ يسألك الوكيل داخل دوره.',
       agent_local_help: 'أدير هنا إجراءات مساحة العمل المحلية. جرّب «اقرأ <المسار>» أو «شغّل <الأمر>». تبقى محادثات {name} في تطبيق الويب حالياً.',
@@ -417,8 +413,9 @@
     files: [],
     perm: null,
     mode: 'project',
-    engine: localStorage.getItem('momkin_desktop_engine') || 'local',
-    effort: localStorage.getItem('momkin_desktop_effort') || 'auto',
+    // Honest scope: this desktop shell has ONE engine - the local workspace.
+    // It never sends model turns, so no tier/effort state is kept or faked.
+    engine: 'local',
     modeMenuOpen: false,
     plusOpen: false,
     tabs: [],
@@ -1198,12 +1195,12 @@
     label.textContent = t('mode_chip_label', {
       mode: modeLabel(state.mode),
       engine: t('engine_local'),
-      effort: t('effort_auto'),
     });
     chip.title = t('mode_chip_title');
     chip.dataset.mode = state.mode;
-    chip.dataset.engine = state.engine;
-    chip.dataset.effort = state.effort;
+    chip.dataset.engine = 'local';
+    chip.dataset.modelTurns = 'web_only';
+    delete chip.dataset.effort;
     const iconName = state.mode === 'smart' ? 'IconRoute' : 'IconShield';
     if (icon.dataset.icon !== iconName || !icon.innerHTML.trim()) {
       icon.innerHTML = iconSvg(iconName);
@@ -1291,25 +1288,31 @@
       modeChoices.appendChild(btn);
     }
 
-    const engineChoices = section('engine', 'engine_label', 'engine_guide');
-    const engine = document.createElement('div');
-    engine.className = 'mode-choice';
-    engine.setAttribute('role', 'radio');
-    engine.setAttribute('aria-checked', 'true');
-    engine.setAttribute('aria-disabled', 'true');
-    engine.dataset.testid = 'engine-local';
-    engine.textContent = t('engine_local');
-    engineChoices.appendChild(engine);
-
-    const effortChoices = section('effort', 'effort_label', 'effort_guide');
-    const effort = document.createElement('div');
-    effort.className = 'mode-choice';
-    effort.setAttribute('role', 'radio');
-    effort.setAttribute('aria-checked', 'true');
-    effort.setAttribute('aria-disabled', 'true');
-    effort.dataset.testid = 'effort-auto';
-    effort.textContent = t('effort_auto');
-    effortChoices.appendChild(effort);
+    // OC_11307 P0.2 - no fake tier/effort controls. The desktop shell cannot
+    // run model turns; say so plainly and offer the real door to the web app.
+    const modelSec = document.createElement('section');
+    modelSec.className = 'mode-menu-section';
+    modelSec.dataset.testid = 'composer-menu-section-model';
+    const modelTitle = document.createElement('h3');
+    modelTitle.textContent = t('model_scope_label');
+    const modelGuide = document.createElement('p');
+    modelGuide.className = 'mode-menu-guide';
+    modelGuide.dataset.testid = 'model-scope-note';
+    modelGuide.textContent = t('model_scope_guide');
+    const modelChoices = document.createElement('div');
+    modelChoices.className = 'mode-menu-choices';
+    const openWeb = document.createElement('button');
+    openWeb.type = 'button';
+    openWeb.className = 'mode-choice';
+    openWeb.dataset.testid = 'open-web-models';
+    openWeb.innerHTML = iconSvg('IconExternalLink') + '<span></span>';
+    openWeb.querySelector('span').textContent = t('open_web_models');
+    openWeb.addEventListener('click', () => {
+      invoke('open_external_url', { url: 'https://momkin.ly/app' }).catch(() => {});
+    });
+    modelChoices.appendChild(openWeb);
+    modelSec.append(modelTitle, modelGuide, modelChoices);
+    menu.appendChild(modelSec);
     hydrateIcons(menu);
   }
 
