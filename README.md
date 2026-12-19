@@ -1,4 +1,4 @@
-# Momkin desktop (Tauri 2) - 1.1.308
+# Momkin desktop (Tauri 2) - 1.1.309
 
 **Own repository since OC_11288 P3.** Desktop tags use `desktop-v<VERSION>`
 independently of web releases.
