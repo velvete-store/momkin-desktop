@@ -1,39 +1,59 @@
 #!/usr/bin/env python3
-"""OC 1.1.304 - desktop authority gate.
+"""OC_11308 P0.1 - desktop architecture gate (No-Parallel-UI).
 
-Proves:
-  1. Workspace display names come ONLY from the generated web authority
-     (frontend/src/lib/workspaceNames.ts): ar chat = مُنجز, ar code = مطوّر,
-     en chat = Munjaz, en code = Developer; zero legacy Assistant/Code labels.
-  2. Icons come ONLY from the sanctioned Tabler outline set generated from
-     frontend/src/components/icons/index.tsx, at the thinnest weight
-     (duotone): stroke-width 1.8 on the 24 grid at 16px = 1.2 rendered px.
-  3. index.html carries no hand-drawn paths: every svg.ic is a data-icon slot
-     hydrated from ui/authorities.generated.js.
+The desktop shell is the native frame and bridge around the REAL Momkin web
+app. This gate fails if the parallel local product UI or any excuse string
+comes back:
 
-Run: python scripts/check_desktop_authorities.py [--web-root ../momkin]
+  1. ui/ carries NO parallel product UI (no app.js, workspace.html,
+     authorities.generated.js). ui/index.html is a redirect-only fallback and
+     carries no composer/turn/workspace copy.
+  2. main.rs creates the main window with the real web app origin
+     (WebviewUrl::External + https://momkin.ly/app) and no File/View/Help menu.
+  3. capabilities/default.json grants the native commands ONLY to the Momkin
+     web origin (no wildcard, no localhost) and lists the auth, memory, folder,
+     preview, permission and tool commands.
+  4. build.rs generates allow-* permissions for those app commands.
+  5. README and source contain no "model turns run in the web app" / "local
+     workspace actions only" excuse strings; source has the native memory
+     graph module and the web bridge has the real-app auth + memory doors.
+
+Run: python scripts/check_desktop_authorities.py [--web-root ../momkin-11308-build]
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import math
 import re
 import sys
 from pathlib import Path
 
 DESKTOP = Path(__file__).resolve().parents[1]
-UI = DESKTOP / "ui"
-GEN = UI / "authorities.generated.js"
-HTML = (UI / "index.html").read_text(encoding="utf-8")
-APP = (UI / "app.js").read_text(encoding="utf-8")
-
-
-def load_generated() -> dict:
-    text = GEN.read_text(encoding="utf-8")
-    body = text.split("window.MOMKIN_AUTHORITIES = ", 1)[1].split(";\nwindow.MOMKIN_WORKSPACE_NAMES", 1)[0]
-    return json.loads(body)
+EXCUSES = [
+    "model turns, model tier and effort run in the momkin web app",
+    "model turns (including model tier and effort) stay in the momkin web app",
+    "does not run model turns",
+    "local workspace actions only",
+    "assistant turns remain in the momkin web app",
+    "conversation turns remain in the momkin web app for now",
+    "cloud engines live in the web app",
+    "the web app runs swarm",
+    "stay in the momkin web app for now",
+    "model turns run in the web app",
+]
+REQUIRED_PERMISSIONS = [
+    "allow-desktop-session-refresh",
+    "allow-desktop-sign-out",
+    "allow-auth-device-start",
+    "allow-auth-device-poll",
+    "allow-memory-sync-account",
+    "allow-memory-create-entities",
+    "allow-memory-search-nodes",
+    "allow-workspace-preview",
+    "allow-workspace-choose",
+    "allow-permission-respond",
+    "allow-run-command",
+]
 
 
 def main() -> int:
@@ -42,109 +62,101 @@ def main() -> int:
     except Exception:
         pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("--web-root", default=str(DESKTOP.parent / "momkin"))
+    ap.add_argument("--web-root", default=str(DESKTOP.parent / "momkin-11308-build"))
     args = ap.parse_args()
     errors: list[str] = []
     notes: list[str] = []
-    gen = load_generated()
-    names = gen["workspaceNames"]
-    icons = gen["icons"]
-    stroke = icons["stroke"]
 
-    # 1. Names authority
-    ar = names["locales"].get("ar", {})
-    en = names["locales"].get("en", {})
-    if ar.get("chat") != "مُنجز":
-        errors.append(f"ar chat name is {ar.get('chat')!r}, expected مُنجز")
-    if ar.get("code") != "مطوّر":
-        errors.append(f"ar code name is {ar.get('code')!r}, expected مطوّر")
-    if en.get("chat") != "Munjaz":
-        errors.append("en chat name is not Munjaz")
-    if en.get("code") != "Developer":
-        errors.append("en code name is not Developer")
-    for bad in ("Assistant", "المساعد", "البرمجة"):
-        if bad in HTML or bad in APP:
-            errors.append(f"legacy workspace label still present: {bad}")
-    for key in ("nav_assistant", "nav_code", "assistant_eyebrow", "cmd_assistant", "cmd_code"):
-        if re.search(r"^\s*" + key + r":", APP, re.M) or (key in ("nav_assistant", "nav_code", "assistant_eyebrow") and f'data-i18n="{key}"' in HTML and False):
-            errors.append(f"legacy hardcoded i18n key still defined: {key}")
-    if "function wsName(" not in APP or "MOMKIN_WORKSPACE_NAMES" not in APP:
-        errors.append("app.js does not read the generated workspace name authority")
-    if "const WS_KEYS = { nav_assistant: 'chat', assistant_eyebrow: 'chat', nav_code: 'code' };" not in APP:
-        errors.append("t() does not map nav labels through the workspace authority")
-    if 'data-i18n="nav_assistant"' not in HTML or 'data-i18n="nav_code"' not in HTML:
-        errors.append("sidebar nav labels are not bound to the authority keys")
+    # 1. no parallel product UI
+    ui = DESKTOP / "ui"
+    for gone in ("app.js", "workspace.html", "authorities.generated.js"):
+        if (ui / gone).exists():
+            errors.append(f"parallel local UI file is back: ui/{gone}")
+    html = (ui / "index.html").read_text(encoding="utf-8") if (ui / "index.html").is_file() else ""
+    if not html:
+        errors.append("ui/index.html fallback missing")
+    for marker in ("composer", "type=\"text\"", "data-i18n", "assistant", "turn-answer", "auth-screen"):
+        if marker in html:
+            errors.append(f"parallel UI marker in ui/index.html: {marker}")
+    if "momkin.ly/app" not in html or "location.replace" not in html:
+        errors.append("ui/index.html fallback does not redirect to the real app")
+    notes.append("ui/: 1 redirect-only fallback, 0 parallel product UI files")
 
-    # 2. Icon authority
-    expected_attr = math.floor(((1.25 * 24 / 16) - 0.08) * 100 + 0.5) / 100
-    if stroke.get("weight") != "duotone":
-        errors.append("icon weight is not the thinnest sanctioned weight (duotone)")
-    if stroke.get("rendered_size") != 16 or stroke.get("grid") != 24:
-        errors.append("icon stroke geometry is not 16px on the 24 grid")
-    if abs(float(stroke.get("stroke_width", 0)) - expected_attr) > 1e-6:
-        errors.append(f"icon stroke-width {stroke.get('stroke_width')} != {expected_attr}")
-    if abs(float(stroke.get("effective_px", 0)) - 1.2) > 1e-4:
-        errors.append(f"icon effective px {stroke.get('effective_px')} != 1.2")
-    paths = icons.get("paths", {})
-    if len(paths) < 10:
-        errors.append("generated icon set is empty")
-    explicit_svgs = re.findall(r"<svg\b[^>]*>", HTML)
-    if not explicit_svgs:
-        errors.append("index.html has no svg.ic slots")
-    for tag in explicit_svgs:
-        if 'data-icon="' not in tag:
-            errors.append(f"hand-drawn svg without data-icon in index.html: {tag[:80]}")
-        if 'viewBox="0 0 24 24"' not in tag:
-            errors.append("svg slot not on the 24 grid")
-        if 'stroke-width="1.8"' not in tag:
-            errors.append("svg slot stroke-width is not 1.8 (duotone 16px)")
-    if re.search(r"<svg\b[^>]*>\s*<path", HTML):
-        errors.append("index.html still contains an inline hand-drawn SVG path")
-    if "stroke-width: 1.8" not in HTML:
-        errors.append("svg.ic CSS does not carry stroke-width 1.8")
-    for node in re.findall(r'data-icon="([A-Za-z0-9]+)"', HTML):
-        if node not in paths:
-            errors.append(f"data-icon {node} missing from generated icon authority")
-    for node in re.findall(r"iconSvg\('([A-Za-z0-9]+)'", APP):
-        if node not in paths:
-            errors.append(f"iconSvg({node}) missing from generated icon authority")
-    if "function hydrateIcons(" not in APP:
-        errors.append("app.js does not hydrate sanctioned icon paths")
+    # 2. real app window
+    main_rs = (DESKTOP / "src-tauri" / "src" / "main.rs").read_text(encoding="utf-8")
+    if 'WebviewUrl::External(app_url())' not in main_rs:
+        errors.append("main window does not load the real web app via WebviewUrl::External(app_url())")
+    if 'format!("{}/app", web_base())' not in main_rs or "https://momkin.ly" not in main_rs:
+        errors.append("app_url does not default to https://momkin.ly/app")
+    if "fn build_menu" in main_rs or "SubmenuBuilder" in main_rs:
+        errors.append("1990s application menu bar returned")
+    if "mod memory;" not in main_rs or "memory_sync_account" not in main_rs:
+        errors.append("native memory commands missing from main.rs")
+    notes.append("main.rs: external real-app window, no app menu, native memory module")
 
-    # 3. Source provenance if web repo available
+    # 3. scoped capability
+    cap = json.loads((DESKTOP / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
+    urls = (cap.get("remote") or {}).get("urls") or []
+    if not urls or any("*" in u.replace("www.momkin.ly", "") and u.startswith("https://*") for u in urls):
+        errors.append(f"remote capability has a wildcard origin: {urls}")
+    allowed_hosts = {"momkin.ly", "www.momkin.ly"}
+    for u in urls:
+        host = u.split("://", 1)[-1].split("/", 1)[0]
+        if host not in allowed_hosts:
+            errors.append(f"remote capability grants a non-Momkin origin: {u}")
+    for perm in REQUIRED_PERMISSIONS:
+        if perm not in cap.get("permissions", []):
+            errors.append(f"capability missing {perm}")
+    if cap.get("windows") != ["main"]:
+        errors.append(f"capability windows should be ['main'], got {cap.get('windows')}")
+    notes.append(f"capability: {len(urls)} remote URL pattern(s), {len(cap.get('permissions', []))} permissions, momkin.ly only")
+
+    # 4. build.rs manifest
+    build_rs = (DESKTOP / "src-tauri" / "build.rs").read_text(encoding="utf-8")
+    if "AppManifest::new().commands(COMMANDS)" not in build_rs:
+        errors.append("build.rs does not generate app command permissions")
+    for cmd in ("desktop_session_refresh", "memory_sync_account", "memory_search_nodes", "workspace_preview"):
+        if f'"{cmd}"' not in build_rs:
+            errors.append(f"build.rs command manifest missing {cmd}")
+    notes.append("build.rs: app command manifest present")
+
+    # 5. no excuse strings anywhere in shipped source/readme
+    for rel in ("README.md", "src-tauri/src/main.rs", "src-tauri/src/memory.rs", "src-tauri/src/permissions.rs", "ui/index.html"):
+        path = DESKTOP / rel
+        text = path.read_text(encoding="utf-8").lower()
+        for excuse in EXCUSES:
+            if excuse in text:
+                errors.append(f"excuse string in {rel}: {excuse!r}")
+
+    # 6. web bridge doors (when the web worktree is present)
     web = Path(args.web_root)
-    sources = [
-        ("workspaceNames", web / "frontend" / "src" / "lib" / "workspaceNames.ts"),
-        ("icons", web / "frontend" / "src" / "components" / "icons" / "index.tsx"),
-    ]
-    for key, path in sources:
-        recorded = gen.get("sources", {}).get(key, {}).get("sha256")
-        if path.is_file():
-            actual = hashlib.sha256(path.read_bytes()).hexdigest()
-            if actual != recorded:
-                errors.append(f"{key} source sha {actual[:12]} != generated {str(recorded)[:12]} (run sync_desktop_authorities.py)")
-            else:
-                notes.append(f"{key} source sha matches {actual[:12]}")
-        else:
-            notes.append(f"{key} source not present at {path}; recorded sha {str(recorded)[:12]} kept")
+    bridge = web / "frontend" / "src" / "lib" / "desktopBridge.ts"
+    if bridge.is_file():
+        btxt = bridge.read_text(encoding="utf-8")
+        for marker in ("bootstrapDesktopAccessToken", "desktop_session_refresh", "desktopMemory", "memory_sync_account", "memory_protocol"):
+            if marker not in btxt:
+                errors.append(f"web desktopBridge missing {marker}")
+        auth_card = web / "frontend" / "src" / "components" / "DesktopAuthCard.tsx"
+        if not auth_card.is_file():
+            errors.append("web DesktopAuthCard missing")
+        pane = web / "frontend" / "src" / "components" / "DesktopLocalPane.tsx"
+        if not pane.is_file():
+            errors.append("web DesktopLocalPane missing")
+        notes.append("web bridge: bootstrap + auth + native memory + local pane present")
+    else:
+        notes.append(f"web worktree not at {web}; bridge markers skipped")
 
-    # 4. Bar assertions printed for the report
-    print("DESKTOP AUTHORITY FACTS")
-    print("  ar workspace names:", ar.get("chat"), "/", ar.get("code"))
-    print("  en workspace names:", en.get("chat"), "/", en.get("code"))
-    print("  icon set:", len(paths), "Tabler outline glyphs from", gen["sources"]["icons"]["family"])
-    print("  icon weight:", stroke.get("weight"), "stroke-width:", stroke.get("stroke_width"),
-          "rendered px:", stroke.get("effective_px"))
+    print("DESKTOP ARCHITECTURE FACTS")
     for note in notes:
         print("  note:", note)
     if errors:
-        print("DESKTOP AUTHORITY GATE FAILED:")
-        for e in errors:
-            print("  -", e)
+        print("DESKTOP ARCHITECTURE GATE FAILED:")
+        for err in errors:
+            print("  -", err)
         return 1
-    print("DESKTOP AUTHORITY GATE OK")
+    print("DESKTOP ARCHITECTURE GATE OK")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

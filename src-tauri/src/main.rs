@@ -9,8 +9,12 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod memory;
 mod permissions;
 
+use memory::{
+    EntityInput, GraphStats, MemoryGraph, ObservationInput, RelationInput,
+};
 use permissions::{
     AuthOutcome, LogEntry, Mode, PermissionSnapshot, PermissionStore,
 };
@@ -25,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
@@ -437,6 +442,438 @@ fn auth_sign_out(flow: State<DeviceFlow>) -> Result<(), String> {
         *guard = None;
     }
     Ok(())
+}
+
+/// OC_11308 P0.1 - the real web app is the product surface. The keychain holds
+/// the long-lived refresh credential; this command trades it (server-side body
+/// refresh, the documented legacy native-client path) for a fresh short-lived
+/// access token and returns ONLY that token to the Momkin web origin. The
+/// refresh token never crosses the bridge.
+#[tauri::command]
+async fn desktop_session_refresh() -> Result<Value, String> {
+    let mut session = read_keychain().ok_or_else(|| "ERR_NO_SESSION".to_string())?;
+    let refresh = session
+        .get("refresh_token")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "ERR_NO_SESSION".to_string())?
+        .to_string();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(format!("{}/auth/refresh", api_base()))
+        .header("Accept", "application/json")
+        .json(&json!({ "refresh_token": refresh }))
+        .send()
+        .await
+        .map_err(|_| "ERR_SESSION_REFRESH_UNAVAILABLE".to_string())?;
+    let status = resp.status();
+    let body: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    if status.is_success() {
+        let access = body
+            .get("access_token")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "ERR_SESSION_REFRESH_UNAVAILABLE".to_string())?;
+        session["access_token"] = json!(access);
+        if let Some(rotated) = body
+            .get("refresh_token")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+        {
+            session["refresh_token"] = json!(rotated);
+        }
+        let entry = keychain_entry()?;
+        entry
+            .set_password(&session.to_string())
+            .map_err(|e| format!("keychain: {e}"))?;
+        return Ok(json!({
+            "access_token": access,
+            "expires_in": body.get("expires_in").cloned().unwrap_or(Value::Null),
+        }));
+    }
+    if status.as_u16() == 401 || status.as_u16() == 403 {
+        if let Ok(entry) = keychain_entry() {
+            let _ = entry.delete_credential();
+        }
+        return Err("ERR_SESSION_EXPIRED".to_string());
+    }
+    Err("ERR_SESSION_REFRESH_UNAVAILABLE".to_string())
+}
+
+/// Explicit sign-out from the real app: best-effort server revoke with the
+/// keychain refresh credential, then delete the OS keychain entry.
+#[tauri::command]
+async fn desktop_sign_out(flow: State<'_, DeviceFlow>) -> Result<(), String> {
+    if let Some(session) = read_keychain() {
+        let access = session
+            .get("access_token")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let refresh = session
+            .get("refresh_token")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        if !access.is_empty() {
+            if let Ok(client) = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(8))
+                .build()
+            {
+                let _ = client
+                    .post(format!("{}/auth/logout", api_base()))
+                    .header("Authorization", format!("Bearer {access}"))
+                    .json(&json!({ "refresh_token": refresh }))
+                    .send()
+                    .await;
+            }
+        }
+    }
+    if let Ok(entry) = keychain_entry() {
+        let _ = entry.delete_credential();
+    }
+    if let Ok(mut guard) = flow.0.lock() {
+        *guard = None;
+    }
+    Ok(())
+}
+
+// ── OC_11308 P2: native desktop memory graph ───────────────────────────────
+// Owner scope is the signed-in account id stored in the OS keychain. A reader
+// switching accounts on the same machine lands on a different file; no web
+// page argument can name another owner. The account mirror uses the same
+// owner-scoped `/v1/profile/memories` API the web app uses.
+
+fn memory_owner() -> Result<String, String> {
+    let session = read_keychain().ok_or_else(|| "ERR_NO_SESSION".to_string())?;
+    session
+        .get("user")
+        .and_then(|user| user.get("id"))
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| "ERR_NO_SESSION".to_string())
+}
+
+fn memory_store(app: &AppHandle) -> Result<(String, PathBuf), String> {
+    let owner = memory_owner()?;
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("app data dir: {e}"))?;
+    let path = memory::owner_path(&base, &owner)?;
+    Ok((owner, path))
+}
+
+fn load_memory(app: &AppHandle) -> Result<(MemoryGraph, PathBuf), String> {
+    let (owner, path) = memory_store(app)?;
+    let graph = memory::load_graph(&path, &owner)?;
+    Ok((graph, path))
+}
+
+fn save_memory(path: &Path, graph: &MemoryGraph) -> Result<(), String> {
+    memory::save_graph(path, graph)
+}
+
+async fn account_request(
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<(u16, Value), String> {
+    let mut session = read_keychain().ok_or_else(|| "ERR_NO_SESSION".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(25))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let url = format!("{}{}", api_base(), path);
+    for attempt in 0..2 {
+        let access = session
+            .get("access_token")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let mut req = client
+            .request(method.clone(), &url)
+            .header("Accept", "application/json")
+            .header("Authorization", format!("Bearer {access}"));
+        if let Some(payload) = body.clone() {
+            req = req.json(&payload);
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|_| "ERR_MEMORY_SYNC_UNAVAILABLE".to_string())?;
+        let status = resp.status();
+        let json: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+        if status.as_u16() == 401 && attempt == 0 {
+            // Rotate through the same keychain refresh the app boot uses.
+            let fresh = desktop_session_refresh().await?;
+            if let Some(token) = fresh.get("access_token").and_then(Value::as_str) {
+                session["access_token"] = json!(token);
+                continue;
+            }
+        }
+        return Ok((status.as_u16(), json));
+    }
+    Err("ERR_MEMORY_SYNC_UNAVAILABLE".to_string())
+}
+
+fn account_mirror_entity(fact: &Value) -> Option<memory::MemoryEntity> {
+    let id = fact.get("id").and_then(Value::as_str)?.to_string();
+    let category = fact
+        .get("category")
+        .or_else(|| fact.get("kind"))
+        .and_then(Value::as_str)
+        .unwrap_or("identity")
+        .to_string();
+    let subject = fact
+        .get("subject")
+        .and_then(Value::as_str)
+        .unwrap_or("User")
+        .to_string();
+    let predicate = fact
+        .get("predicate")
+        .and_then(Value::as_str)
+        .unwrap_or("about")
+        .to_string();
+    let value = fact
+        .get("value")
+        .or_else(|| fact.get("content"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let confidence = fact.get("confidence").and_then(Value::as_f64);
+    let provenance = fact
+        .get("provenance")
+        .and_then(Value::as_str)
+        .unwrap_or("user_stated")
+        .to_string();
+    let updated_at = fact
+        .get("updated_at")
+        .or_else(|| fact.get("created_at"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let observations = vec![
+        format!("{subject} {predicate}: {value}"),
+        format!(
+            "category={category} confidence={} provenance={provenance} updated_at={}",
+            confidence.unwrap_or(0.95),
+            updated_at.clone().unwrap_or_default()
+        ),
+    ];
+    Some(memory::MemoryEntity {
+        name: format!("account:{id}"),
+        entity_type: "account_fact".into(),
+        observations,
+        account_id: Some(id),
+        category: Some(category),
+        subject: Some(subject),
+        predicate: Some(predicate),
+        value: Some(value),
+        confidence,
+        provenance: Some(provenance),
+        updated_at,
+    })
+}
+
+#[tauri::command]
+fn memory_status(app: AppHandle) -> Result<GraphStats, String> {
+    let (graph, _) = load_memory(&app)?;
+    Ok(graph.stats())
+}
+
+#[tauri::command]
+fn memory_protocol() -> String {
+    memory::MEMORY_PROTOCOL.to_string()
+}
+
+#[tauri::command]
+fn memory_read_graph(app: AppHandle) -> Result<MemoryGraph, String> {
+    let (graph, _) = load_memory(&app)?;
+    Ok(graph)
+}
+
+#[tauri::command]
+fn memory_create_entities(
+    app: AppHandle,
+    entities: Vec<EntityInput>,
+) -> Result<Value, String> {
+    let (mut graph, path) = load_memory(&app)?;
+    let (created, skipped) = graph.create_entities(entities)?;
+    save_memory(&path, &graph)?;
+    Ok(json!({ "created": created, "skipped": skipped }))
+}
+
+#[tauri::command]
+fn memory_add_observations(
+    app: AppHandle,
+    observations: Vec<ObservationInput>,
+) -> Result<Value, String> {
+    let (mut graph, path) = load_memory(&app)?;
+    let added = graph.add_observations(observations)?;
+    save_memory(&path, &graph)?;
+    Ok(json!({
+        "added": added.into_iter().map(|(entity, contents)| json!({
+            "entityName": entity, "contents": contents,
+        })).collect::<Vec<_>>()
+    }))
+}
+
+#[tauri::command]
+fn memory_create_relations(
+    app: AppHandle,
+    relations: Vec<RelationInput>,
+) -> Result<Value, String> {
+    let (mut graph, path) = load_memory(&app)?;
+    let (created, skipped) = graph.create_relations(relations)?;
+    save_memory(&path, &graph)?;
+    Ok(json!({ "created": created, "skipped": skipped }))
+}
+
+#[tauri::command]
+fn memory_search_nodes(
+    app: AppHandle,
+    query: String,
+    limit: Option<usize>,
+) -> Result<MemoryGraph, String> {
+    let (graph, _) = load_memory(&app)?;
+    graph.search(&query, limit)
+}
+
+#[tauri::command]
+fn memory_open_nodes(app: AppHandle, names: Vec<String>) -> Result<MemoryGraph, String> {
+    let (graph, _) = load_memory(&app)?;
+    Ok(graph.open_nodes(names))
+}
+
+#[tauri::command]
+fn memory_delete_observations(
+    app: AppHandle,
+    deletions: Vec<ObservationInput>,
+) -> Result<Value, String> {
+    let (mut graph, path) = load_memory(&app)?;
+    let (removed, missing, _) = graph.delete_observations(deletions);
+    save_memory(&path, &graph)?;
+    Ok(json!({ "removed": removed, "missing_entities": missing }))
+}
+
+#[tauri::command]
+fn memory_delete_relations(app: AppHandle, relations: Vec<RelationInput>) -> Result<Value, String> {
+    let (mut graph, path) = load_memory(&app)?;
+    let removed = graph.delete_relations(relations);
+    save_memory(&path, &graph)?;
+    Ok(json!({ "removed": removed }))
+}
+
+#[tauri::command]
+async fn memory_delete_entities(app: AppHandle, names: Vec<String>) -> Result<Value, String> {
+    let (mut graph, path) = load_memory(&app)?;
+    let account_ids: Vec<String> = graph
+        .entities
+        .iter()
+        .filter(|entity| names.contains(&entity.name))
+        .filter_map(|entity| entity.account_id.clone())
+        .collect();
+    // Account facts are deleted server-side first; a failed remote delete
+    // leaves the mirror intact instead of silently diverging.
+    for id in &account_ids {
+        let (status, _) =
+            account_request(reqwest::Method::DELETE, &format!("/profile/memories/{id}"), None).await?;
+        if status != 200 && status != 204 && status != 404 {
+            return Err("ERR_MEMORY_DELETE_FAILED".to_string());
+        }
+    }
+    let (deleted, missing) = graph.delete_entities(names);
+    save_memory(&path, &graph)?;
+    Ok(json!({ "deleted": deleted, "missing": missing, "account_deleted": account_ids.len() }))
+}
+
+/// Pull the reader's ACTIVE typed account facts into the local graph as
+/// `account_fact` mirror entities, keeping local-only entities. Owner scope is
+/// enforced twice: keychain owner key on the file and the server bearer token.
+#[tauri::command]
+async fn memory_sync_account(app: AppHandle) -> Result<Value, String> {
+    let (mut graph, path) = load_memory(&app)?;
+    let (status, body) =
+        account_request(reqwest::Method::GET, "/profile/memories", None).await?;
+    if status != 200 {
+        return Err(format!("ERR_MEMORY_SYNC_{status}"));
+    }
+    let facts = body
+        .get("memories")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mirrors: Vec<memory::MemoryEntity> =
+        facts.iter().filter_map(account_mirror_entity).collect();
+    let mirror_names: std::collections::HashSet<String> =
+        mirrors.iter().map(|entity| entity.name.clone()).collect();
+    graph.entities.retain(|entity| {
+        entity.account_id.is_none() || mirror_names.contains(&entity.name)
+    });
+    // Replace mirror entities in place, adding new ones.
+    for mirror in mirrors {
+        if let Some(existing) = graph
+            .entities
+            .iter_mut()
+            .find(|entity| entity.name == mirror.name)
+        {
+            *existing = mirror;
+        } else {
+            graph.entities.push(mirror);
+        }
+    }
+    // Drop relations touching account mirrors (mirrors carry observations).
+    let local_names: std::collections::HashSet<String> = graph
+        .entities
+        .iter()
+        .filter(|entity| entity.account_id.is_none())
+        .map(|entity| entity.name.clone())
+        .collect();
+    graph
+        .relations
+        .retain(|relation| local_names.contains(&relation.from) && local_names.contains(&relation.to));
+    let pulled = graph.entities.iter().filter(|e| e.account_id.is_some()).count();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    graph.synced_at = Some(stamp.to_string());
+    save_memory(&path, &graph)?;
+    Ok(json!({ "pulled": pulled, "stats": graph.stats() }))
+}
+
+#[tauri::command]
+async fn memory_clear_all(app: AppHandle) -> Result<Value, String> {
+    let (graph, path) = load_memory(&app)?;
+    let account_names: Vec<String> = graph
+        .entities
+        .iter()
+        .filter(|entity| entity.account_id.is_some())
+        .map(|entity| entity.name.clone())
+        .collect();
+    for name in &account_names {
+        if let Some(id) = graph
+            .entities
+            .iter()
+            .find(|entity| &entity.name == name)
+            .and_then(|entity| entity.account_id.clone())
+        {
+            let (status, _) =
+                account_request(reqwest::Method::DELETE, &format!("/profile/memories/{id}"), None)
+                    .await?;
+            if status != 200 && status != 204 && status != 404 {
+                return Err("ERR_MEMORY_DELETE_FAILED".to_string());
+            }
+        }
+    }
+    let (owner, _) = memory_store(&app)?;
+    let empty = MemoryGraph::new(&owner);
+    save_memory(&path, &empty)?;
+    Ok(json!({ "cleared": true, "stats": empty.stats() }))
 }
 
 #[tauri::command]
@@ -1422,20 +1859,46 @@ fn focus_main(app: &AppHandle) {
     }
 }
 
+fn app_url() -> tauri::Url {
+    format!("{}/app", web_base())
+        .parse()
+        .unwrap_or_else(|_| "https://momkin.ly/app".parse().expect("valid app url"))
+}
+
 fn create_main(app: &AppHandle) -> tauri::Result<()> {
     if app.get_webview_window("main").is_some() {
         focus_main(app);
         return Ok(());
     }
-    // OC 1.1.303 P1.2 - Native-Not-Nostalgic: the local shell is the app, the
-    // OS draws the title bar and window controls, and there is NO application
-    // menu bar (no File / View / Help). Commands live in the shell chrome.
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    // OC_11308 P0.1 - The-Desktop-Is-The-Product / No-Parallel-UI. The main
+    // window loads the REAL Momkin web app. It does not recreate workspaces,
+    // composers, options, tiers, effort or turns locally; the OS draws the
+    // native title bar, there is no application menu bar (Native-Not-Nostalgic)
+    // and the remote app reaches the native folder, permissions, preview and
+    // memory through the scoped Tauri bridge in capabilities/default.json.
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(app_url()))
         .title("Momkin")
-        .inner_size(1120.0, 650.0)
-        .min_inner_size(960.0, 600.0)
+        .inner_size(1440.0, 900.0)
+        .min_inner_size(1024.0, 700.0)
         .resizable(true)
         .decorations(true)
+        // OC_11308 P1 - voice input works on desktop. WebView2 has no host
+        // prompt unless a permission handler answers; wry's default left the
+        // getUserMedia promise pending forever. Grant ONLY the microphone and
+        // ONLY to the Momkin web origin; every other permission/origin keeps
+        // the runtime default (deny/ignore).
+        .on_permission_request(|webview, kind| {
+            let momkin_origin = webview
+                .url()
+                .ok()
+                .and_then(|url| url.host_str().map(str::to_string))
+                .map(|host| host == "momkin.ly" || host == "www.momkin.ly")
+                .unwrap_or(false);
+            match (kind, momkin_origin) {
+                (PermissionKind::Microphone, true) => PermissionResponse::Allow,
+                _ => PermissionResponse::Default,
+            }
+        })
         .build()?;
     let _ = window.set_focus();
     Ok(())
@@ -1483,6 +1946,21 @@ fn main() {
             auth_device_poll,
             auth_session,
             auth_sign_out,
+            desktop_session_refresh,
+            desktop_sign_out,
+            memory_status,
+            memory_protocol,
+            memory_read_graph,
+            memory_create_entities,
+            memory_add_observations,
+            memory_create_relations,
+            memory_search_nodes,
+            memory_open_nodes,
+            memory_delete_observations,
+            memory_delete_relations,
+            memory_delete_entities,
+            memory_sync_account,
+            memory_clear_all,
             open_external_url,
             workspace_preview,
             workspace_status,
