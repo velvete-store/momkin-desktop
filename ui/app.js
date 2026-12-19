@@ -44,6 +44,27 @@
       folder_chosen: 'Folder: {name}',
       composer_hint: 'Enter to send · Shift+Enter for a new line',
       composer_placeholder: 'Message Momkin…',
+      mode_chip_title: 'Composer options',
+      close_label: 'Close',
+      mode_chip_label: '{mode} · {engine} · {effort}',
+      mode_label: 'Mode',
+      mode_project: 'Project',
+      mode_smart: 'Smart',
+      mode_project_guide: 'Inside the folder only. Every outside action asks your permission first.',
+      mode_smart_guide: 'Inspect installed tools and propose a route. Anything outside still asks your permission first.',
+      engine_label: 'Engine',
+      engine_local: 'Local workspace',
+      engine_guide: 'This desktop build executes local workspace actions. Cloud engines run in the Momkin web app.',
+      effort_label: 'Effort',
+      effort_auto: 'Auto',
+      effort_guide: 'Local actions are deterministic; Auto uses the smallest inspection needed.',
+      swarm_label: 'Swarm',
+      swarm_unavailable: 'Swarm runs in the Momkin web app; this desktop build executes local turns only.',
+      composer_plus: 'Add',
+      composer_plus_skills: 'Skills and tools',
+      composer_plus_folder: 'Workspace folder',
+      composer_mic: 'Voice input',
+      mic_unavailable: 'Voice input is not available in this desktop build.',
       composer_scope: '{name} turns stay in the Momkin web app for now. This desktop shell handles your folder, preview and local workspace actions.',
       seg_files: 'Files',
       seg_preview: 'Preview',
@@ -219,6 +240,27 @@
       folder_chosen: 'المجلد: {name}',
       composer_hint: 'Enter للإرسال · Shift+Enter لسطر جديد',
       composer_placeholder: 'راسل Momkin…',
+      mode_chip_title: 'خيارات المحرّر',
+      close_label: 'إغلاق',
+      mode_chip_label: '{mode} · {engine} · {effort}',
+      mode_label: 'الوضع',
+      mode_project: 'مشروع',
+      mode_smart: 'ذكي',
+      mode_project_guide: 'داخل المجلد فقط. كل إجراء خارجه يطلب إذنك أولاً.',
+      mode_smart_guide: 'يفحص الأدوات المثبتة ويقترح مساراً. أي إجراء خارجي يظل يطلب إذنك أولاً.',
+      engine_label: 'المحرّك',
+      engine_local: 'مساحة العمل المحلية',
+      engine_guide: 'ينفّذ هذا التطبيق إجراءات مساحة العمل المحلية. المحركات السحابية تعمل في تطبيق الويب.',
+      effort_label: 'الجهد',
+      effort_auto: 'تلقائي',
+      effort_guide: 'الإجراءات المحلية محددة؛ تلقائي يستخدم أقل فحص لازم.',
+      swarm_label: 'السرب',
+      swarm_unavailable: 'السرب يعمل في تطبيق الويب؛ هذا التطبيق ينفّذ الجولات المحلية فقط.',
+      composer_plus: 'إضافة',
+      composer_plus_skills: 'المهارات والأدوات',
+      composer_plus_folder: 'مجلد العمل',
+      composer_mic: 'إدخال صوتي',
+      mic_unavailable: 'الإدخال الصوتي غير متاح في هذا الإصدار المكتبي.',
       composer_scope: 'تبقى محادثات {name} في تطبيق الويب Momkin حالياً. هذه النسخة من سطح المكتب تدير مجلدك ومعاينتك وإجراءات مساحة العمل المحلية.',
       seg_files: 'الملفات',
       seg_preview: 'المعاينة',
@@ -375,6 +417,10 @@
     files: [],
     perm: null,
     mode: 'project',
+    engine: localStorage.getItem('momkin_desktop_engine') || 'local',
+    effort: localStorage.getItem('momkin_desktop_effort') || 'auto',
+    modeMenuOpen: false,
+    plusOpen: false,
     tabs: [],
     activePath: null,
     flow: null,
@@ -463,6 +509,8 @@
     $('theme-toggle').title = t('cmd_theme');
     $('folder-path-input').placeholder = t('folder_placeholder');
     updateComposerForView();
+    const ci = $('composer-input');
+    if (ci) autoGrow(ci);
     document.querySelectorAll('.nav-row').forEach((row) => {
       const key = row.dataset.nav === 'code' ? 'nav_code' : row.dataset.nav === 'tools' ? 'nav_tools' : 'nav_assistant';
       row.title = t(key);
@@ -478,6 +526,9 @@
     renderPreview();
     renderCatalogue();
     renderComposerChips();
+    renderModeChip();
+    renderModeMenu();
+    setPlusMenu(state.plusOpen);
     if (state.slashOpen) renderSlash();
     relocalizeTurns();
     refreshPendingCards();
@@ -1135,10 +1186,181 @@
   }
 
   // ── Permissions / mode / terminal ───────────────────────────────────────
+  function modeLabel(mode) {
+    return t(mode === 'smart' ? 'mode_smart' : 'mode_project');
+  }
+
+  function renderModeChip() {
+    const chip = $('composer-mode-chip');
+    const label = $('composer-mode-chip-label');
+    const icon = $('composer-mode-chip-icon');
+    if (!chip || !label || !icon) return;
+    label.textContent = t('mode_chip_label', {
+      mode: modeLabel(state.mode),
+      engine: t('engine_local'),
+      effort: t('effort_auto'),
+    });
+    chip.title = t('mode_chip_title');
+    chip.dataset.mode = state.mode;
+    chip.dataset.engine = state.engine;
+    chip.dataset.effort = state.effort;
+    const iconName = state.mode === 'smart' ? 'IconRoute' : 'IconShield';
+    if (icon.dataset.icon !== iconName || !icon.innerHTML.trim()) {
+      icon.innerHTML = iconSvg(iconName);
+      icon.dataset.icon = iconName;
+      icon.classList.remove('pop');
+      void icon.offsetWidth;
+      icon.classList.add('pop');
+    }
+    const swarm = $('composer-swarm-btn');
+    if (swarm) {
+      swarm.disabled = true;
+      swarm.setAttribute('aria-pressed', 'false');
+      swarm.title = t('swarm_unavailable');
+      swarm.dataset.available = 'false';
+    }
+  }
+
   function updateModeButtons() {
     for (const mode of ['project', 'smart']) {
       const btn = $('mode-' + mode);
-      if (btn) btn.classList.toggle('active', state.mode === mode);
+      if (btn) {
+        btn.classList.toggle('active', state.mode === mode);
+        btn.setAttribute('aria-checked', state.mode === mode ? 'true' : 'false');
+      }
+    }
+    renderModeChip();
+  }
+
+  function renderModeMenu() {
+    const menu = $('mode-menu');
+    const chip = $('composer-mode-chip');
+    if (!menu) return;
+    const open = Boolean(state.modeMenuOpen);
+    menu.classList.toggle('hidden', !open);
+    menu.dataset.open = open ? 'true' : 'false';
+    if (chip) chip.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (!open) return;
+    menu.innerHTML = '';
+    menu.setAttribute('aria-label', t('mode_chip_title'));
+
+    const head = document.createElement('div');
+    head.className = 'mode-menu-head';
+    const title = document.createElement('strong');
+    title.textContent = t('mode_chip_title');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'icon-btn';
+    close.dataset.testid = 'composer-mode-close';
+    close.setAttribute('aria-label', t('close_label'));
+    close.innerHTML = iconSvg('IconX');
+    close.addEventListener('click', () => setModeMenu(false));
+    head.append(title, close);
+    menu.appendChild(head);
+
+    const section = (id, titleKey, guideKey) => {
+      const sec = document.createElement('section');
+      sec.className = 'mode-menu-section';
+      sec.dataset.testid = 'composer-menu-section-' + id;
+      const h = document.createElement('h3');
+      h.textContent = t(titleKey);
+      const g = document.createElement('p');
+      g.className = 'mode-menu-guide';
+      g.textContent = t(guideKey);
+      const choices = document.createElement('div');
+      choices.className = 'mode-menu-choices';
+      choices.setAttribute('role', 'radiogroup');
+      choices.dataset.testid = 'composer-menu-group-' + id;
+      sec.append(h, g, choices);
+      menu.appendChild(sec);
+      return choices;
+    };
+
+    const modeChoices = section('mode', 'mode_label', state.mode === 'smart' ? 'mode_smart_guide' : 'mode_project_guide');
+    for (const mode of ['project', 'smart']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mode-choice';
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', state.mode === mode ? 'true' : 'false');
+      btn.dataset.testid = 'mode-' + mode;
+      btn.dataset.mode = mode;
+      btn.innerHTML = iconSvg(mode === 'smart' ? 'IconRoute' : 'IconShield') + '<span></span>';
+      btn.querySelector('span').textContent = modeLabel(mode);
+      btn.addEventListener('click', () => setMode(mode));
+      modeChoices.appendChild(btn);
+    }
+
+    const engineChoices = section('engine', 'engine_label', 'engine_guide');
+    const engine = document.createElement('div');
+    engine.className = 'mode-choice';
+    engine.setAttribute('role', 'radio');
+    engine.setAttribute('aria-checked', 'true');
+    engine.setAttribute('aria-disabled', 'true');
+    engine.dataset.testid = 'engine-local';
+    engine.textContent = t('engine_local');
+    engineChoices.appendChild(engine);
+
+    const effortChoices = section('effort', 'effort_label', 'effort_guide');
+    const effort = document.createElement('div');
+    effort.className = 'mode-choice';
+    effort.setAttribute('role', 'radio');
+    effort.setAttribute('aria-checked', 'true');
+    effort.setAttribute('aria-disabled', 'true');
+    effort.dataset.testid = 'effort-auto';
+    effort.textContent = t('effort_auto');
+    effortChoices.appendChild(effort);
+    hydrateIcons(menu);
+  }
+
+  function setModeMenu(open) {
+    state.modeMenuOpen = Boolean(open);
+    if (state.modeMenuOpen) {
+      setPlusMenu(false);
+      closeSlash();
+    }
+    renderModeMenu();
+  }
+
+  function setPlusMenu(open) {
+    state.plusOpen = Boolean(open);
+    const menu = $('composer-plus-menu');
+    const btn = $('composer-plus-btn');
+    if (menu) menu.classList.toggle('hidden', !state.plusOpen);
+    if (menu) menu.dataset.open = state.plusOpen ? 'true' : 'false';
+    if (btn) btn.setAttribute('aria-expanded', state.plusOpen ? 'true' : 'false');
+    if (btn) btn.title = t('composer_plus');
+  }
+
+  function startVoiceInput() {
+    const input = $('composer-input');
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const unavailable = () => {
+      if (state.view === 'code') setStatus('write-status', t('mic_unavailable'), false);
+      else if (state.folder) pushMessage('note', t('mic_unavailable'));
+      else setStatus('write-status', t('mic_unavailable'), false);
+      if (input) input.focus();
+    };
+    if (!Recognition) { unavailable(); return; }
+    try {
+      const rec = new Recognition();
+      rec.lang = state.locale === 'ar' ? 'ar-LY' : 'en-US';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (ev) => {
+        const parts = [];
+        for (let i = 0; i < ev.results.length; i += 1) parts.push(ev.results[i][0].transcript);
+        const text = parts.join(' ').trim();
+        if (text && input) {
+          input.value = (input.value ? input.value + ' ' : '') + text;
+          autoGrow(input);
+          input.focus();
+        }
+      };
+      rec.onerror = unavailable;
+      rec.start();
+    } catch (_) {
+      unavailable();
     }
   }
 
@@ -1171,6 +1393,7 @@
     }
     renderPermissions();
     renderModeSummary();
+    renderModeMenu();
   }
 
   function localizedPermissionReason(row, meta) {
@@ -2043,8 +2266,14 @@
   }
 
   function autoGrow(textarea) {
+    if (!textarea) return;
+    const cs = window.getComputedStyle(textarea);
+    const lh = parseFloat(cs.lineHeight) || 20;
+    const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const maxLines = Number(textarea.dataset.maxLines || 6);
+    const maxH = Math.round(lh * maxLines + pad);
     textarea.style.height = 'auto';
-    textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
+    textarea.style.height = Math.min(textarea.scrollHeight, maxH) + 'px';
   }
 
   function bindResizer() {
@@ -2127,6 +2356,7 @@
     $('sign-out').addEventListener('click', signOut);
 
     $('folder-chip').addEventListener('click', () => {
+      setPlusMenu(false);
       if (state.folder && state.folder.root) {
         openTools('files');
         setNav('tools');
@@ -2160,12 +2390,31 @@
     });
 
     $('catalogue-search').addEventListener('input', renderCatalogue);
-    $('mode-project').addEventListener('click', () => setMode('project'));
-    $('mode-smart').addEventListener('click', () => setMode('smart'));
-
+    $('composer-mode-chip').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setModeMenu(!state.modeMenuOpen);
+    });
+    $('composer-plus-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setPlusMenu(!state.plusOpen);
+    });
+    $('composer-mic-btn').addEventListener('click', startVoiceInput);
     $('composer-slash-btn').addEventListener('click', () => {
+      setPlusMenu(false);
       if (state.slashOpen) { closeSlash(); $('composer-input').focus(); }
       else openSlash();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      const tgt = e.target;
+      if (!(tgt instanceof Node)) return;
+      if (state.modeMenuOpen && !$('mode-menu').contains(tgt) && !$('composer-mode-chip').contains(tgt)) setModeMenu(false);
+      if (state.plusOpen && !$('composer-plus-menu').contains(tgt) && !$('composer-plus-btn').contains(tgt)) setPlusMenu(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (state.modeMenuOpen) { setModeMenu(false); $('composer-mode-chip').focus(); }
+      if (state.plusOpen) { setPlusMenu(false); $('composer-plus-btn').focus(); }
+      if (state.slashOpen) { closeSlash(); $('composer-input').focus(); }
     });
 
     $('composer').addEventListener('submit', async (e) => {
@@ -2175,6 +2424,8 @@
       const hasChips = state.chips.length > 0;
       if (!text && !hasChips) return;
       closeSlash();
+      setModeMenu(false);
+      setPlusMenu(false);
       input.value = '';
       autoGrow(input);
       if (state.view === 'code') {

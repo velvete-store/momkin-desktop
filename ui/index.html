@@ -300,9 +300,54 @@
   .bubble.user { align-self: flex-end; background: var(--accent); color: #fff; }
   .bubble.note { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); color: var(--ink-2); }
 
-  .composer-dock { padding: 8px 24px 16px; display: flex; justify-content: center; position: relative; }
+  .composer-dock { padding: 8px 24px 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; }
+  /* OC_11306 P3 - one-chip grammar: one mode chip above the card + swarm separate. */
+  .composer-mode-row { width: min(660px, 100%); display: flex; align-items: center; gap: 6px; position: relative; padding-inline-start: 4px; }
+  .mode-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; max-width: 100%; padding: 0 10px 0 8px;
+    border: 1px solid var(--border); border-radius: 999px;
+    background: var(--surface); color: var(--ink-2);
+    font-size: 12px; font-weight: 600;
+  }
+  .mode-chip:hover, .mode-chip[aria-expanded="true"] { border-color: var(--accent); color: var(--ink); background: var(--canvas); }
+  .mode-chip-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mode-chip-icon { display: inline-grid; place-items: center; color: var(--accent); }
+  .mode-chip-icon.pop { animation: chip-pop 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+  @keyframes chip-pop { from { transform: scale(0.72) rotate(-8deg); opacity: 0.55; } to { transform: scale(1) rotate(0); opacity: 1; } }
+  .mode-chip-chev { color: var(--muted); transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+  .mode-chip[aria-expanded="true"] .mode-chip-chev { transform: rotate(180deg); }
+  .swarm-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 500;
+  }
+  .swarm-chip[disabled] { opacity: 0.55; cursor: not-allowed; }
+  .swarm-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--border); }
+  .swarm-chip[aria-pressed="true"] .swarm-dot { background: var(--ok); }
+  .mode-menu {
+    position: absolute; bottom: calc(100% + 6px); inset-inline-start: 4px; width: min(340px, calc(100vw - 24px));
+    max-height: min(70vh, 430px); overflow: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+    box-shadow: var(--shadow); padding: 6px; z-index: 40;
+  }
+  .mode-menu-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 6px; border-bottom: 1px solid var(--divider); }
+  .mode-menu-head strong { font-size: 12px; }
+  .mode-menu-section { padding: 8px; border-bottom: 1px solid var(--divider); }
+  .mode-menu-section:last-child { border-bottom: 0; }
+  .mode-menu-section h3 { margin: 0; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .mode-menu-guide { margin: 3px 0 0; font-size: 11px; color: var(--muted); line-height: 1.55; }
+  .mode-menu-choices { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .mode-choice {
+    display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px;
+    border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+    color: var(--ink-2); font-size: 12px;
+  }
+  .mode-choice[aria-checked="true"] { border-color: var(--accent); background: var(--canvas); color: var(--ink); font-weight: 600; }
+  .mode-choice[disabled] { opacity: 0.55; }
   .composer {
     width: min(660px, 100%);
+    box-sizing: border-box;
     min-height: 56px;
     background: var(--surface);
     border: 1px solid var(--border);
@@ -312,9 +357,20 @@
     display: flex; flex-direction: column; gap: 4px;
   }
   .composer:focus-within { border-color: var(--accent); }
-  .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
-  .composer-bar-start, .composer-bar-end { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .composer-bar-end { margin-inline-start: auto; }
+  .composer-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; min-height: 28px; }
+  .composer-bar-start, .composer-bar-end { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 0 auto; }
+  .composer-bar > #composer-input { flex: 1 1 auto; min-width: 0; align-self: center; }
+  .composer-plus { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 999px; }
+  .composer-plus-wrap { position: relative; flex: 0 0 auto; }
+  .plus-menu {
+    position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; width: 240px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+    box-shadow: var(--shadow); padding: 4px; z-index: 45;
+  }
+  .plus-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font-size: 12px; text-align: start; }
+  .plus-item:hover { background: var(--hover); color: var(--ink); }
+  .plus-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .composer-bar-end .icon-btn { width: 28px; height: 28px; }
   .composer-chips { display: flex; flex-wrap: wrap; gap: 4px; }
   .directive-chip {
     display: inline-flex; align-items: center; gap: 4px;
@@ -363,10 +419,11 @@
   .mode-btn.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(11,39,51,0.12); }
   #composer-input {
     border: 0; background: transparent; resize: none;
-    min-height: 22px; max-height: 120px;
+    min-height: 24px; max-height: calc(1.55em * 6 + 4px);
     padding: 2px 2px;
     font-size: 13px;
     line-height: 1.55;
+    overflow-y: auto;
   }
   #composer-input:focus-visible { outline: none; }
   .composer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -662,28 +719,43 @@
 
           <div class="composer-dock">
             <div id="slash-popover" class="slash-popover hidden" data-testid="slash-popover" role="listbox" aria-label="Skills and tools"></div>
+            <div class="composer-mode-row" data-testid="composer-mode-row">
+              <button type="button" class="mode-chip" id="composer-mode-chip" data-testid="composer-mode-chip" aria-haspopup="dialog" aria-expanded="false" aria-controls="mode-menu" title="Composer options">
+                <span class="mode-chip-icon" id="composer-mode-chip-icon" aria-hidden="true"></span>
+                <span class="mode-chip-label" id="composer-mode-chip-label" data-testid="composer-mode-chip-label"></span>
+                <svg class="ic mode-chip-chev" data-icon="IconChevronDown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+              </button>
+              <button type="button" class="swarm-chip" id="composer-swarm-btn" data-testid="composer-swarm-toggle" aria-pressed="false" disabled>
+                <svg class="ic" data-icon="IconUsers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+                <span data-i18n="swarm_label">Swarm</span>
+                <span class="swarm-dot" aria-hidden="true"></span>
+              </button>
+              <div id="mode-menu" class="mode-menu hidden" data-testid="composer-mode-menu" role="dialog" aria-label="Composer options"></div>
+            </div>
             <form id="composer" class="composer" data-testid="composer" autocomplete="off">
               <div id="composer-chips" class="composer-chips hidden" data-testid="composer-chips"></div>
-              <textarea id="composer-input" data-testid="composer-input" rows="1" placeholder="Message Momkin…"></textarea>
               <div class="composer-bar">
                 <div class="composer-bar-start">
-                  <button type="button" class="chip" id="folder-chip" data-testid="folder-chip" title="Workspace folder">
-                    <svg class="ic" data-icon="IconFile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
-                    <span id="folder-chip-label" data-i18n="folder_none">No folder yet</span>
-                  </button>
-                  <div class="mode-switch" role="group" aria-label="Mode">
-                    <button type="button" class="mode-btn active" id="mode-project" data-mode="project" data-testid="mode-project" title="Project mode" aria-label="Project mode">
-                      <svg class="ic" data-icon="IconShield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+                  <div class="composer-plus-wrap">
+                    <button type="button" class="icon-btn composer-plus" id="composer-plus-btn" data-testid="composer-plus" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-plus-menu" title="Add" aria-label="Add">
+                      <svg class="ic" data-icon="IconPlus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
                     </button>
-                    <button type="button" class="mode-btn" id="mode-smart" data-mode="smart" data-testid="mode-smart" title="Smart mode" aria-label="Smart mode">
-                      <svg class="ic" data-icon="IconRoute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
-                    </button>
+                    <div id="composer-plus-menu" class="plus-menu hidden" data-testid="composer-plus-menu" role="menu" aria-label="Add">
+                      <button type="button" class="plus-item" id="composer-slash-btn" data-testid="composer-slash-btn" role="menuitem">
+                        <svg class="ic" data-icon="IconSearch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+                        <span data-i18n="composer_plus_skills">Skills and tools</span>
+                      </button>
+                      <button type="button" class="plus-item" id="folder-chip" data-testid="folder-chip" role="menuitem">
+                        <svg class="ic" data-icon="IconFile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+                        <span id="folder-chip-label" data-i18n="folder_none">No folder yet</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
+                <textarea id="composer-input" data-testid="composer-input" rows="1" data-max-lines="6" placeholder="Message Momkin…"></textarea>
                 <div class="composer-bar-end">
-                  <span class="composer-hint" data-testid="composer-hint" data-i18n="composer_hint">Enter to send · Shift+Enter for a new line</span>
-                  <button type="button" class="icon-btn" id="composer-slash-btn" data-testid="composer-slash-btn" title="Skills and tools" aria-label="Skills and tools">
-                    <svg class="ic" data-icon="IconSearch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+                  <button type="button" class="icon-btn" id="composer-mic-btn" data-testid="composer-mic" title="Voice input" aria-label="Voice input">
+                    <svg class="ic" data-icon="IconMic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
                   </button>
                   <button type="submit" class="send-btn" id="send-btn" data-testid="send-btn" aria-label="Send">
                     <svg class="ic" data-icon="IconArrowUp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>

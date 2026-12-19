@@ -1,4 +1,4 @@
-# Momkin desktop (Tauri 2) - 1.1.304
+# Momkin desktop (Tauri 2) - 1.1.306
 
 **Own repository since OC_11288 P3.** Desktop releases use their own
 `desktop-v<VERSION>` tag independently of web releases.
@@ -6,6 +6,24 @@
 Momkin desktop is a calm, native shell around the Momkin account, a local
 workspace folder the app may read and write (confined by construction), and one
 persistent side Tools pane for files, preview, permissions and the catalogue.
+
+## What changed in 1.1.306 (OC_11306 P3)
+
+- Composer now follows the web's ONE-CHIP grammar: ONE mode chip above the
+  input (`Project · Local workspace · Auto`, localized) with an animated state
+  icon opens ONE menu with Mode (Project/Smart real choices), Engine (local
+  workspace; cloud engines live in the web app) and Effort (Auto). Swarm sits
+  beside it as its own control and is honestly disabled here (local turns only;
+  the web app runs swarm).
+- Below the input: `+` · input · mic · send. `+` opens a small menu holding
+  Skills & tools (opens the existing `/` popover) and Workspace folder; the mic
+  uses the browser speech engine when present and otherwise states plainly that
+  voice input is unavailable in this build.
+- Input starts at one line and grows to six (`data-max-lines="6"`), scrolling
+  beyond. Density matches the measured desktop band: chip/swarm 28, bar 28,
+  + / mic / send 28x28, composer resting height 56.
+- Proof: `probes/oc11306_composer_probe.py` -> 168/168 checks, 32 captures
+  (ar/en x light/dark x 1440/1024) in web `agents_reports/shots/1.1.306/p3/desktop/`.
 
 ## What changed in 1.1.304
 
