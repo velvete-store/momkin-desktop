@@ -1910,12 +1910,20 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
     // native title bar, there is no application menu bar (Native-Not-Nostalgic)
     // and the remote app reaches the native folder, permissions, preview and
     // memory through the scoped Tauri bridge in capabilities/default.json.
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(app_url()))
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(app_url()))
         .title("Momkin")
         .inner_size(1440.0, 900.0)
         .min_inner_size(1024.0, 700.0)
         .resizable(true)
         .decorations(true)
+        // OC_11309 P1 - Native-Feel-Not-Native-Vanity. A desktop window must
+        // not zoom like a browser tab: WebView2 zoom hotkeys (Ctrl+wheel,
+        // Ctrl +/-) and built-in browser accelerator keys (Ctrl+P/F/R, F5)
+        // are disabled; the app owns its shortcuts and context menus.
+        .zoom_hotkeys_enabled(false)
+        .browser_accelerator_keys(false)
+        // Clipboard access for the real desktop context menu (cut/copy/paste).
+        .enable_clipboard_access()
         // OC_11308 P1 - voice input works on desktop. WebView2 has no host
         // prompt unless a permission handler answers; wry's default left the
         // getUserMedia promise pending forever. Grant ONLY the microphone and
@@ -1932,8 +1940,12 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
                 (PermissionKind::Microphone, true) => PermissionResponse::Allow,
                 _ => PermissionResponse::Default,
             }
-        })
-        .build()?;
+        });
+    // OC_11309 P1 - hand HTML5 drag/drop to the page so a file dropped outside
+    // a real drop zone is prevented instead of navigating the window away.
+    #[cfg(windows)]
+    let builder = builder.disable_drag_drop_handler();
+    let window = builder.build()?;
     let _ = window.set_focus();
     Ok(())
 }
