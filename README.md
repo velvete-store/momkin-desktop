@@ -38,6 +38,16 @@ shell adds only native capabilities through the scoped Tauri bridge:
   code copied.
 - **Native chrome, not 1990s chrome**: OS title bar, no File/View/Help menu
   bar, tray Open/Quit, deep links stay in the shell's control.
+- **Native feel, not native vanity** (OC_11309 P1): WebView2 zoom hotkeys and
+  browser accelerator keys are disabled (`zoom_hotkeys_enabled(false)`,
+  `browser_accelerator_keys(false)`), clipboard access is enabled for the real
+  edit menu, and HTML5 drag/drop is handed to the page so a dropped file
+  outside a real drop zone never navigates the window. The web app adds the
+  desktop-only layer (`html[data-desktop-shell]`): chrome is not selectable,
+  scroll containers are bounded, pointer focus paints no ring while keyboard
+  focus keeps the one ring, real context menus replace the browser menu, and
+  platform shortcuts (Ctrl/Cmd+B, Ctrl/Cmd+, Ctrl/Cmd+1..3, Alt+Left/Right)
+  are owned by the app.
 
 Bridge access is granted by `src-tauri/capabilities/default.json` ONLY to
 `https://momkin.ly` and `https://www.momkin.ly`, with `allow-*` permissions
