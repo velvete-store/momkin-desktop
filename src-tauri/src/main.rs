@@ -162,6 +162,12 @@ fn resolve_inside(root: &Path, rel: &str) -> Result<PathBuf, String> {
     if trimmed.is_empty() {
         return Err("empty path".into());
     }
+    // OC_11324 - refuse backslashes on every platform (not only Windows), so
+    // "..\\outside" and "C:\\Windows\\win.ini" are never treated as a plain
+    // filename on Unix and the boundary behaves the same on all three OSes.
+    if trimmed.contains('\\') {
+        return Err("path traversal is not allowed".into());
+    }
     let candidate = Path::new(trimmed);
     if candidate.is_absolute() {
         return Err("absolute paths are not allowed".into());
@@ -2232,6 +2238,7 @@ mod protocol_tests {
         // mode. If neither can be created, the test says so instead of passing
         // silently on a weaker claim.
         let link = root.join("assets").join("escape");
+        #[cfg(windows)]
         let made = std::process::Command::new("cmd")
             .args(["/C", "mklink", "/J"])
             .arg(&link)
@@ -2239,8 +2246,12 @@ mod protocol_tests {
             .output()
             .map(|out| out.status.success())
             .unwrap_or(false);
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(&outside, &link).is_ok();
+        #[cfg(not(any(windows, unix)))]
+        let made = false;
         if !made {
-            eprintln!("SKIPPED link case: this machine refused to create a junction");
+            eprintln!("SKIPPED link case: this machine refused to create a link");
             return;
         }
         let attempt = resolve_inside(&root, "assets/escape/secret.txt");
