@@ -1,7 +1,10 @@
-# Momkin desktop (Tauri 2) - 1.1.309
+# Momkin desktop (Tauri 2) - 1.1.323
 
-**Own repository since OC_11288 P3.** Desktop tags use `desktop-v<VERSION>`
-independently of web releases.
+**Own repository since OC_11288 P3:** `velvete-store/momkin-desktop` (public).
+Desktop tags use `desktop-v<VERSION>` on the same version line as the web product.
+The Windows beta is published from `.github/workflows/desktop.yml` on a
+`desktop-v*` tag and is linked from `https://momkin.ly/desktop`. It is unsigned
+and has no auto-update; macOS and Linux installers are not built or published yet.
 
 ## The desktop is the product (OC_11308 P0.1)
 
@@ -79,13 +82,20 @@ permission/memory checks). `MOMKIN_API_BASE` / `MOMKIN_WEB_BASE` remain
 dev-only overrides; shipped defaults are `https://api.momkin.ly/v1` and
 `https://momkin.ly`.
 
-## Release flow
+## Release flow (Windows beta)
 
-1. Bump `VERSION`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` together.
-2. Run `cargo test`, `cargo build --release`, and the architecture gate.
-3. Tag `desktop-v<VERSION>` on the release commit; the exe + sha256 are
-   attached to the web release (this sibling repo has no remote).
+1. Bump `VERSION`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and the
+   root package entry in `src-tauri/Cargo.lock` together; `python scripts/check_version.py`.
+2. Commit, push `main`, and push tag `desktop-v<VERSION>` on the release commit.
+3. The tag runs `.github/workflows/desktop.yml`: `scripts/build_windows_beta.py`
+   runs `cargo test`, builds the NSIS installer with Tauri, writes
+   `dist/Momkin-Desktop-<VERSION>-beta-windows-x64-setup.exe`, its `.sha256`
+   sidecar and `build_manifest.json`, then publishes a GitHub release containing
+   all three. The same script runs locally.
+4. The web page `https://momkin.ly/desktop` links to that release asset and shows
+   the matching SHA-256.
 
-Nothing is signed (Windows SmartScreen, macOS Gatekeeper, Linux chmod note in
-web repo `data/skills/momkin-ship/SKILL.md` section 20). Signing and auto-update
-remain unbuilt on purpose.
+Nothing is signed (Windows SmartScreen shows "Unknown publisher": More info ->
+Run anyway) and auto-update is not built. macOS and Linux remain unbuilt and are
+marked "coming" on the page. Signing and auto-update remain deliberate later
+work, not faked here.
