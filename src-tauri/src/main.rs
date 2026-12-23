@@ -910,30 +910,63 @@ async fn memory_clear_all(app: AppHandle) -> Result<Value, String> {
     Ok(json!({ "cleared": true, "stats": empty.stats() }))
 }
 
+fn validate_external_url(url: &str) -> Result<String, String> {
+    let trimmed = url.trim();
+    // OC_11320 P1.2: parse strictly (never a prefix check) and allow only the
+    // exact Momkin hosts over https. A prefix check admitted
+    // `https://momkin.ly.evil.example`; on Windows the raw string through
+    // `cmd /C start` also let shell metacharacters execute.
+    //
+    // OC_11322 P1 - Payment-Opens-In-The-Browser: the validated hosted payment
+    // gateway hosts are the ONLY non-Momkin targets the shell will hand to the
+    // system browser. The capability allowlist (capabilities/default.json)
+    // still grants bridge commands to Momkin origins only - this is the URL
+    // validation inside the opener, not a capability grant.
+    const PAYMENT_HOSTS: [&str; 3] = ["mypay.ly", "api.mypay.ly", "sandbox.mypay.ly"];
+    let parsed = tauri::Url::parse(trimmed).map_err(|_| "invalid url".to_string())?;
+    if parsed.scheme() != "https" {
+        return Err("only https pages can be opened".into());
+    }
+    let host = parsed.host_str().unwrap_or("");
+    let base_host = tauri::Url::parse(&web_base())
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string));
+    let is_momkin = matches!(host, "momkin.ly" | "www.momkin.ly")
+        || base_host.as_deref() == Some(host);
+    let is_payment = PAYMENT_HOSTS.contains(&host);
+    if (!is_momkin && !is_payment)
+        || parsed.port().is_some()
+        || parsed.username() != ""
+        || parsed.password().is_some()
+    {
+        return Err("only Momkin web pages and the payment gateway can be opened".into());
+    }
+    Ok(trimmed.to_string())
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
-    let trimmed = url.trim();
-    if !(trimmed.starts_with(&web_base()) || trimmed.starts_with("https://momkin.ly")) {
-        return Err("only Momkin web pages can be opened".into());
-    }
+    let trimmed = validate_external_url(&url)?;
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", trimmed])
+        // No cmd.exe shell: hand the validated URL straight to the Windows URL
+        // handler so query-string '&' can never become a command separator.
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", &trimmed])
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(trimmed)
+            .arg(&trimmed)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         std::process::Command::new("xdg-open")
-            .arg(trimmed)
+            .arg(&trimmed)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
@@ -1899,6 +1932,23 @@ fn app_url() -> tauri::Url {
         .unwrap_or_else(|_| "https://momkin.ly/app".parse().expect("valid app url"))
 }
 
+/// OC_11322 P1 - a cold launch from a `momkin://app/...` deep link (the
+/// payment return path) opens straight on the target app URL. Without one the
+/// window opens the normal `/app` entry. Targets go through the same
+/// `deep_link_target` mapper and must be https on the web origin.
+fn launch_url() -> tauri::Url {
+    for arg in std::env::args().skip(1) {
+        if let Some(target) = deep_link_target(&arg) {
+            if let Ok(url) = target.parse::<tauri::Url>() {
+                if url.scheme() == "https" {
+                    return url;
+                }
+            }
+        }
+    }
+    app_url()
+}
+
 fn create_main(app: &AppHandle) -> tauri::Result<()> {
     if app.get_webview_window("main").is_some() {
         focus_main(app);
@@ -1910,7 +1960,7 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
     // native title bar, there is no application menu bar (Native-Not-Nostalgic)
     // and the remote app reaches the native folder, permissions, preview and
     // memory through the scoped Tauri bridge in capabilities/default.json.
-    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(app_url()))
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(launch_url()))
         .title("Momkin")
         .inner_size(1440.0, 900.0)
         .min_inner_size(1024.0, 700.0)
@@ -2596,5 +2646,56 @@ mod headless_proof {
             "installer_approval_proven_by": "one-shot grant semantics in permissions::tests + install prompt/refusal here; no real package manager was invoked in the proof",
         });
         fs::write(&out_path, serde_json::to_string_pretty(&facts).unwrap()).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod oc11320_external_url_tests {
+    use super::{deep_link_target, validate_external_url};
+
+    #[test]
+    fn accepts_exact_momkin_and_payment_gateway_https_urls() {
+        assert!(validate_external_url("https://momkin.ly/pricing?plan=pro&x=1").is_ok());
+        assert!(validate_external_url("https://www.momkin.ly/app").is_ok());
+        // OC_11322 P1 - hosted payment pages open in the system browser.
+        assert!(validate_external_url("https://mypay.ly/pay/sandbox/invoice/abc?token=t").is_ok());
+        assert!(validate_external_url("https://api.mypay.ly/pay/x").is_ok());
+        assert!(validate_external_url("https://sandbox.mypay.ly/checkout").is_ok());
+    }
+
+    #[test]
+    fn rejects_prefix_lookalikes_and_shell_separators() {
+        for bad in [
+            "https://momkin.ly.evil.example/app",
+            "https://momkin.ly&calc",
+            "https://momkin.ly & calc",
+            "http://momkin.ly/app",
+            "javascript:alert(1)",
+            "https://momkin.ly@evil.example/",
+            "https://evil.example/https://momkin.ly",
+            "file:///C:/Windows/win.ini",
+            // Payment lookalikes and non-TLS payment URLs must be refused.
+            "https://mypay.ly.evil.example/pay",
+            "https://evil-mypay.ly/pay",
+            "https://sub.mypay.ly/pay",
+            "http://mypay.ly/pay",
+            "https://mypay.ly@evil.example/pay",
+            "https://api.mypay.ly:8443/pay",
+            "https://sandbox.mypay.ly.evil/pay",
+        ] {
+            assert!(validate_external_url(bad).is_err(), "should reject {bad}");
+        }
+    }
+
+    #[test]
+    fn payment_return_deep_link_maps_to_the_web_settlement_page() {
+        assert_eq!(
+            deep_link_target("momkin://app/settings?tab=plan&payment=return").as_deref(),
+            Some("https://momkin.ly/app/settings?tab=plan&payment=return")
+        );
+        assert_eq!(
+            deep_link_target("momkin://app/settings?tab=plan&payment=cancel").as_deref(),
+            Some("https://momkin.ly/app/settings?tab=plan&payment=cancel")
+        );
     }
 }

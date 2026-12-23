@@ -54,6 +54,16 @@ Bridge access is granted by `src-tauri/capabilities/default.json` ONLY to
 generated from the app command manifest in `build.rs`. A browser has none of
 these controls (`useDesktopSession().available` is false without the bridge).
 
+**Payments (OC_11322 P1 - Payment-Opens-In-The-Browser):** a hosted payment
+URL returned by the API is handed to the reader's system browser through the
+scoped `open_external_url` command, never loaded in the app webview. The Rust
+validator accepts only https on the exact Momkin hosts or the exact payment
+gateway hosts; the capability remote-origin allowlist stays Momkin-only. The
+payment return URL carries `desktop=1`; the web return page hands the reader
+back through the registered `momkin://app/settings?tab=plan&payment=return`
+deep link (cold launches open directly on that target) so the normal
+`payment=return` order settlement runs inside the authenticated desktop app.
+
 ## Build and test
 
 ```bash

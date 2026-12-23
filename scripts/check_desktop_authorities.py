@@ -84,8 +84,10 @@ def main() -> int:
 
     # 2. real app window
     main_rs = (DESKTOP / "src-tauri" / "src" / "main.rs").read_text(encoding="utf-8")
-    if 'WebviewUrl::External(app_url())' not in main_rs:
-        errors.append("main window does not load the real web app via WebviewUrl::External(app_url())")
+    if 'WebviewUrl::External(app_url())' not in main_rs and 'WebviewUrl::External(launch_url())' not in main_rs:
+        errors.append("main window does not load the real web app via WebviewUrl::External(app_url()/launch_url())")
+    if 'WebviewUrl::External(launch_url())' in main_rs and ('fn launch_url()' not in main_rs or 'app_url()' not in main_rs):
+        errors.append("launch_url must fall back to app_url() for normal launches")
     if 'format!("{}/app", web_base())' not in main_rs or "https://momkin.ly" not in main_rs:
         errors.append("app_url does not default to https://momkin.ly/app")
     if "fn build_menu" in main_rs or "SubmenuBuilder" in main_rs:
