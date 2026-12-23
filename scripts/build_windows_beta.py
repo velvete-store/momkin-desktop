@@ -58,7 +58,10 @@ def main() -> int:
     if not args.skip_tests:
         run(["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml"])
     if not args.skip_build:
-        run(["npx", "--yes", "@tauri-apps/cli@2", "build", "--verbose", "-b", "nsis"])
+        # On Windows npx is npx.cmd; CreateProcess does not resolve the .cmd
+        # extension by itself, so resolve it explicitly.
+        npx = shutil.which("npx.cmd") or shutil.which("npx") or "npx"
+        run([npx, "--yes", "@tauri-apps/cli@2", "build", "--verbose", "-b", "nsis"])
 
     bundle = ROOT / "src-tauri" / "target" / "release" / "bundle" / "nsis"
     installers = sorted(bundle.glob("*.exe"), key=lambda p: p.stat().st_mtime, reverse=True)
