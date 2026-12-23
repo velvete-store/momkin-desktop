@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Build the desktop installers from this repository (all platforms, host picks target).
+# Build the labelled beta installers for this host from one source tree.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 scripts/check_version.py
-(cd src-tauri && cargo test)
-npx --yes @tauri-apps/cli@2 build --verbose
-echo "Build finished. Installers: src-tauri/target/release/bundle/{msi,nsis,dmg,appimage,deb}"
+python3 scripts/build_beta.py
+echo "Build finished. Installers and sidecars are in dist/"

@@ -1,6 +1,6 @@
 [package]
 name = "momkin-desktop"
-version = "1.1.323"
+version = "1.1.324"
 description = "Momkin desktop shell - the web app plus a local workspace folder"
 authors = ["Momkin"]
 edition = "2021"

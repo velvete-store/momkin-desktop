@@ -2121,7 +2121,7 @@ dependencies = [
 
 [[package]]
 name = "momkin-desktop"
-version = "1.1.323"
+version = "1.1.324"
 dependencies = [
  "base64 0.22.1",
  "keyring",
