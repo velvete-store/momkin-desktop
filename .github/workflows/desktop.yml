@@ -27,7 +27,7 @@ jobs:
           - os: windows-latest
             platform: windows
             artifact: momkin-desktop-beta-windows
-          - os: macos-latest
+          - os: macos-15-intel
             platform: macos
             artifact: momkin-desktop-beta-macos
           - os: ubuntu-22.04
