@@ -119,7 +119,9 @@ def main() -> int:
         if plat == "windows":
             cmd += ["--bundles", "msi,nsis"]
         elif plat == "macos":
-            cmd += ["--target", "universal-apple-darwin", "--bundles", "dmg"]
+            # `app` is the updater-enabled target (kept .app / .app.tar.gz);
+            # `dmg` is the human installer.
+            cmd += ["--target", "universal-apple-darwin", "--bundles", "app,dmg"]
         else:
             cmd += ["--bundles", "appimage,deb"]
         run(cmd)
@@ -136,12 +138,22 @@ def main() -> int:
         updater_artifacts.append(f"Momkin-Desktop-{VERSION}-beta-windows-x64-setup.exe")
     elif plat == "macos":
         dmg = newest("src-tauri/target/**/bundle/dmg/*.dmg")
-        app_bundle = newest("src-tauri/target/**/bundle/macos/*.app")
         files.append(copy_out(dmg, f"Momkin-Desktop-{VERSION}-beta-macos-universal.dmg", dist))
         archive_name = f"Momkin-Desktop-{VERSION}-beta-macos-universal.app.tar.gz"
         archive_path = dist / archive_name
-        with tarfile.open(archive_path, "w:gz") as tf:
-            tf.add(app_bundle, arcname=app_bundle.name)
+        prebuilt = sorted(
+            ROOT.glob("src-tauri/target/**/bundle/macos/*.app.tar.gz"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if prebuilt:
+            shutil.copy2(prebuilt[0], archive_path)
+        else:
+            app_bundle = newest("src-tauri/target/**/bundle/macos/*.app")
+            with tarfile.open(archive_path, "w:gz") as tf:
+                tf.add(app_bundle, arcname=app_bundle.name)
+        if archive_path.stat().st_size <= 0:
+            raise SystemExit("empty macOS updater archive")
         digest = sha256_file(archive_path)
         (dist / f"{archive_name}.sha256").write_text(f"{digest}  {archive_name}\n", encoding="ascii", newline="\n")
         files.append({"name": archive_name, "bytes": archive_path.stat().st_size, "sha256": digest})
