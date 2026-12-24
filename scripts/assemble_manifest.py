@@ -78,7 +78,8 @@ def main() -> int:
         "version": version,
         "channel": "beta",
         "signed": False,
-        "auto_update": False,
+        "auto_update": True,
+        "updater_key": "minisign (Momkin updater keypair)",
         "files": files,
     }
     out = root / "build_manifest.json"

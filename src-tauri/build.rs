@@ -46,6 +46,9 @@ fn main() {
         "smart_inspect",
         "smart_plan",
         "install_tool",
+        "update_check",
+        "update_install",
+        "update_restart",
     ];
     let attributes = tauri_build::Attributes::new()
         .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS));

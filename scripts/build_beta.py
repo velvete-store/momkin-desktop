@@ -7,17 +7,19 @@ One recipe shared by the tag workflow's three runners:
   linux   -> AppImage + .deb
 
 Every artifact is named with "beta", gets a .sha256 sidecar and a per-runner
-manifest. Nothing is code-signed (--no-sign) and there is no auto-updater.
-"""
+manifest. The OS installer stays unsigned (--no-sign); the updater artifact is
+signed separately with the operator channel's minisign keypair."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 from pathlib import Path
 
@@ -65,6 +67,28 @@ def newest(pattern: str) -> Path:
     return matches[0]
 
 
+def sign_artifact(path: Path) -> None:
+    """OC_11328 P2 - sign an updater artifact with the operator updater key.
+
+    `tauri build --no-sign` keeps the OS installer unsigned (paid code
+    signing is a separate decision) and skips updater signing too; the update
+    signature is our own free minisign keypair applied here."""
+    if not (os.environ.get("TAURI_SIGNING_PRIVATE_KEY") or "").strip():
+        print(f"UPDATER_SIGN_SKIPPED {path.name} (no signing key in env)")
+        return
+    npx = shutil.which("npx.cmd") or shutil.which("npx") or "npx"
+    subprocess.run(
+        [npx, "--yes", "@tauri-apps/cli@2", "signer", "sign", str(path)],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    sig = path.with_name(path.name + ".sig")
+    if not sig.is_file() or sig.stat().st_size <= 0:
+        raise SystemExit(f"updater signature missing for {path.name}")
+    print(f"SIGNED {path.name} sig={sig.stat().st_size}B")
+
+
 def copy_out(src: Path, out_name: str, dist: Path) -> dict:
     out = dist / out_name
     shutil.copy2(src, out)
@@ -102,19 +126,34 @@ def main() -> int:
 
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
+    updater_artifacts: list[str] = []
     if plat == "windows":
         msi = newest("src-tauri/target/**/bundle/msi/*.msi")
         exe = newest("src-tauri/target/**/bundle/nsis/*.exe")
         files.append(copy_out(exe, f"Momkin-Desktop-{VERSION}-beta-windows-x64-setup.exe", dist))
         files.append(copy_out(msi, f"Momkin-Desktop-{VERSION}-beta-windows-x64.msi", dist))
+        sign_artifact(dist / f"Momkin-Desktop-{VERSION}-beta-windows-x64-setup.exe")
+        updater_artifacts.append(f"Momkin-Desktop-{VERSION}-beta-windows-x64-setup.exe")
     elif plat == "macos":
         dmg = newest("src-tauri/target/**/bundle/dmg/*.dmg")
+        app_bundle = newest("src-tauri/target/**/bundle/macos/*.app")
         files.append(copy_out(dmg, f"Momkin-Desktop-{VERSION}-beta-macos-universal.dmg", dist))
+        archive_name = f"Momkin-Desktop-{VERSION}-beta-macos-universal.app.tar.gz"
+        archive_path = dist / archive_name
+        with tarfile.open(archive_path, "w:gz") as tf:
+            tf.add(app_bundle, arcname=app_bundle.name)
+        digest = sha256_file(archive_path)
+        (dist / f"{archive_name}.sha256").write_text(f"{digest}  {archive_name}\n", encoding="ascii", newline="\n")
+        files.append({"name": archive_name, "bytes": archive_path.stat().st_size, "sha256": digest})
+        sign_artifact(archive_path)
+        updater_artifacts.append(archive_name)
     else:
         appimage = newest("src-tauri/target/**/bundle/appimage/*.AppImage")
         deb = newest("src-tauri/target/**/bundle/deb/*.deb")
         files.append(copy_out(appimage, f"Momkin-Desktop-{VERSION}-beta-linux-x86_64.AppImage", dist))
         files.append(copy_out(deb, f"Momkin-Desktop-{VERSION}-beta-linux-amd64.deb", dist))
+        sign_artifact(dist / f"Momkin-Desktop-{VERSION}-beta-linux-x86_64.AppImage")
+        updater_artifacts.append(f"Momkin-Desktop-{VERSION}-beta-linux-x86_64.AppImage")
 
     manifest = {
         "product": "Momkin Desktop",
@@ -123,7 +162,9 @@ def main() -> int:
         "platform": plat,
         "arch": platform.machine(),
         "signed": False,
-        "auto_update": False,
+        "auto_update": True,
+        "updater_key": "minisign (Momkin updater keypair)",
+        "updater_artifacts": updater_artifacts,
         "built_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "git_sha": git_head(),
         "files": files,

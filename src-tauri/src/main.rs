@@ -4,8 +4,9 @@
 //! thing a browser cannot give the reader — a LOCAL WORKSPACE FOLDER the app
 //! may read and write, confined by construction.
 //!
-//! What it deliberately does NOT do yet (stated, not faked): code signing,
-//! auto-update, macOS/Linux builds. Those are the next desktop round.
+//! What it deliberately does NOT do yet (stated, not faked): operating-system
+//! code signing (Authenticode / Apple notarisation is paid). Signed auto-update
+//! via our own free minisign keypair is built in (OC_11328 P2).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -32,6 +33,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_updater::UpdaterExt;
 
 /// The web app this shell loads. The window is only a frame around it.
 /// The folder the shell creates INSIDE the folder the reader picks. Creating a
@@ -1922,6 +1924,86 @@ fn install_tool(perms: State<Mutex<PermissionStore>>, tool_id: String) -> Action
     action_install_tool(perms.inner(), &tool_id)
 }
 
+// ── OC_11328 P2 - signed auto-update (minisign via tauri-plugin-updater) ──
+// The update key is ours and free; code signing (Authenticode / Apple
+// notarisation) stays a separate paid certificate and is not faked here.
+// The check is a calm offer: download + install run only when the reader asks.
+
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Value, String> {
+    let updater = app
+        .updater()
+        .map_err(|e| format!("updater unavailable: {e}"))?;
+    match updater.check().await {
+        Ok(Some(update)) => Ok(json!({
+            "available": true,
+            "current_version": update.current_version,
+            "version": update.version,
+            "date": update.date.as_ref().map(|d| d.to_string()),
+            "body": update.body.clone().unwrap_or_default(),
+        })),
+        Ok(None) => Ok(json!({"available": false})),
+        Err(e) => Err(format!("update check failed: {e}")),
+    }
+}
+
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<Value, String> {
+    let updater = app
+        .updater()
+        .map_err(|e| format!("updater unavailable: {e}"))?;
+    let Some(update) = updater
+        .check()
+        .await
+        .map_err(|e| format!("update check failed: {e}"))?
+    else {
+        return Ok(json!({"status": "none"}));
+    };
+    let version = update.version.clone();
+    let mut downloaded: u64 = 0;
+    let progress_handle = app.clone();
+    let downloaded_handle = app.clone();
+    let result = update
+        .download_and_install(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                let percent = total.map(|t| {
+                    if t > 0 {
+                        (downloaded as f64 / t as f64 * 100.0).min(100.0)
+                    } else {
+                        0.0
+                    }
+                });
+                let _ = progress_handle.emit(
+                    "desktop-update-progress",
+                    json!({"downloaded": downloaded, "total": total, "percent": percent}),
+                );
+            },
+            move || {
+                let _ = downloaded_handle.emit("desktop-update-downloaded", json!({}));
+            },
+        )
+        .await;
+    match result {
+        Ok(()) => {
+            let _ = app.emit("desktop-update-installed", json!({"version": version}));
+            Ok(json!({"status": "installed", "version": version}))
+        }
+        Err(e) => {
+            let _ = app.emit(
+                "desktop-update-error",
+                json!({"message": format!("{e}")}),
+            );
+            Err(format!("update install failed: {e}"))
+        }
+    }
+}
+
+#[tauri::command]
+fn update_restart(app: AppHandle) {
+    app.restart();
+}
+
 // ── windows, menu, tray, deep links ─────────────────────────────────────────
 
 fn focus_main(app: &AppHandle) {
@@ -2040,6 +2122,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Workspace(Mutex::new(None)))
         .manage(DeviceFlow::default())
         .manage(Mutex::new(PermissionStore::default()))
@@ -2085,7 +2168,10 @@ fn main() {
             run_command,
             smart_inspect,
             smart_plan,
-            install_tool
+            install_tool,
+            update_check,
+            update_install,
+            update_restart
         ])
         .setup(|app| {
             let handle = app.handle().clone();
