@@ -141,12 +141,21 @@ mod tests {
         dir
     }
 
+    fn deps_ready() -> bool {
+        let py = run_python(&["-c".into(), "import parselmouth, numpy".into()])
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        let ff = Command::new("ffmpeg").arg("-version").output().map(|o| o.status.success()).unwrap_or(false);
+        py && ff
+    }
+
     #[test]
     fn refuses_traversal_absolute_and_unknown_preset() {
         let ws = temp_ws("guard");
         let err = run(&ws, "../outside.wav", "assets/out.wav", "deeper").unwrap_err();
         assert!(err.contains("traversal"), "{err}");
-        let err = run(&ws, "C:/Windows/win.ini", "assets/out.wav", "deeper").unwrap_err();
+        let absolute = if cfg!(windows) { "C:/Windows/win.ini" } else { "/etc/passwd" };
+        let err = run(&ws, absolute, "assets/out.wav", "deeper").unwrap_err();
         assert!(err.contains("absolute"), "{err}");
         let err = run(&ws, "assets/missing.wav", "assets/out.wav", "deeper").unwrap_err();
         assert!(err.contains("not found"), "{err}");
@@ -158,26 +167,31 @@ mod tests {
 
     #[test]
     fn transforms_the_prototype_sample_when_dependencies_exist() {
+        if !deps_ready() {
+            eprintln!("skip transform test: Python parselmouth+numpy and ffmpeg are required on this runner");
+            return;
+        }
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
         let sample = manifest.join("../tools/voice-changer/samples/original_44k.wav");
         let ws = temp_ws("transform");
         fs::copy(&sample, ws.join("assets/voice.wav")).unwrap();
-        match run(&ws, "assets/voice.wav", "assets/voice_deeper.wav", "deeper") {
-            Ok(value) => {
-                assert_eq!(value["ok"], true);
-                assert_eq!(value["preset"], "deeper");
-                assert_eq!(value["desktop_only"], true);
-                assert!(ws.join("assets/voice_deeper.wav").is_file());
-                let bytes = fs::metadata(ws.join("assets/voice_deeper.wav")).unwrap().len();
-                assert!(bytes > 100_000, "output too small: {bytes}");
-                let delta = value["result"]["centroid_delta_hz"].as_f64().unwrap_or(0.0);
-                assert!(delta < -100.0, "expected a deeper centroid, got {delta}");
-            }
+        let value = match run(&ws, "assets/voice.wav", "assets/voice_deeper.wav", "deeper") {
+            Ok(value) => value,
             Err(err) if err.contains("Python 3 was not found") => {
                 eprintln!("skip transform test: {err}");
+                let _ = fs::remove_dir_all(&ws);
+                return;
             }
             Err(err) => panic!("voice transform failed: {err}"),
-        }
+        };
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["preset"], "deeper");
+        assert_eq!(value["desktop_only"], true);
+        assert!(ws.join("assets/voice_deeper.wav").is_file());
+        let bytes = fs::metadata(ws.join("assets/voice_deeper.wav")).unwrap().len();
+        assert!(bytes > 100_000, "output too small: {bytes}");
+        let delta = value["result"]["centroid_delta_hz"].as_f64().unwrap_or(0.0);
+        assert!(delta < -100.0, "expected a deeper centroid, got {delta}");
         let _ = fs::remove_dir_all(&ws);
     }
 }
