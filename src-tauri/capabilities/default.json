@@ -59,6 +59,7 @@
     "allow-smart-inspect",
     "allow-smart-plan",
     "allow-install-tool",
+    "allow-voice-disguise",
     "allow-update-check",
     "allow-update-install",
     "allow-update-restart"

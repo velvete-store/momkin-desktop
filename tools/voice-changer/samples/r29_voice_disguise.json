@@ -1,0 +1,61 @@
+{
+  "source": "reports/voice_test/original_44k.wav",
+  "configs": [
+    {
+      "name": "audio_praat_deeper",
+      "formant_ratio": 0.92,
+      "pitch_semitones": -1.8,
+      "pitch_factor": 0.9012504626108302,
+      "wall_s": 0.23316597938537598,
+      "scale_used": 2.1888564624825144,
+      "stats": {
+        "peak": 0.841400146484375,
+        "rms": 0.10095509479870643,
+        "centroid_hz": 1537.9325736097678,
+        "duration_s": 10.8,
+        "samples": 476280
+      },
+      "centroid_delta_hz": -232.1581743409613
+    },
+    {
+      "name": "audio_praat_lighter",
+      "formant_ratio": 1.07,
+      "pitch_semitones": 1.5,
+      "pitch_factor": 1.0905077326652577,
+      "wall_s": 0.2578463554382324,
+      "scale_used": 1.7960286627209794,
+      "stats": {
+        "peak": 0.841400146484375,
+        "rms": 0.08657146081070473,
+        "centroid_hz": 1783.0864971286276,
+        "duration_s": 10.8,
+        "samples": 476280
+      },
+      "centroid_delta_hz": 12.99574917789846
+    },
+    {
+      "name": "audio_praat_distinct",
+      "formant_ratio": 0.89,
+      "pitch_semitones": -2.6,
+      "pitch_factor": 0.86055143724433,
+      "wall_s": 0.23361539840698242,
+      "scale_used": 2.794813583520502,
+      "stats": {
+        "peak": 0.841400146484375,
+        "rms": 0.12562772105956188,
+        "centroid_hz": 1528.3860266170855,
+        "duration_s": 10.8,
+        "samples": 476280
+      },
+      "centroid_delta_hz": -241.70472133364365
+    }
+  ],
+  "source_stats": {
+    "peak": 0.31524658203125,
+    "rms": 0.04968288429375168,
+    "centroid_hz": 1770.090747950729,
+    "duration_s": 10.8,
+    "samples": 476280
+  },
+  "total_wall_s": 0.849684476852417
+}

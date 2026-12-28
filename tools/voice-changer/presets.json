@@ -1,0 +1,5 @@
+{
+  "deeper": {"formant_ratio": 0.92, "pitch_st": -1.8, "label": "Deeper"},
+  "lighter": {"formant_ratio": 1.07, "pitch_st": 1.5, "label": "Lighter"},
+  "distinct": {"formant_ratio": 0.89, "pitch_st": -2.6, "label": "Distinct"}
+}

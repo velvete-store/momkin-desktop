@@ -53,6 +53,7 @@ REQUIRED_PERMISSIONS = [
     "allow-workspace-choose",
     "allow-permission-respond",
     "allow-run-command",
+    "allow-voice-disguise",
 ]
 
 

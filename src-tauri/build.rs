@@ -46,6 +46,7 @@ fn main() {
         "smart_inspect",
         "smart_plan",
         "install_tool",
+        "voice_disguise",
         "update_check",
         "update_install",
         "update_restart",

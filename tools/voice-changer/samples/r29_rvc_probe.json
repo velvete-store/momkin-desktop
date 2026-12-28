@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-27",
+  "package": "RvcPyInfer[cpu] 0.2.2 (pip install RvcPyInfer[cpu])",
+  "package_size_bytes": 43000,
+  "extra_deps": {
+    "numpy": ">=2.3 (present, 2.5.5)",
+    "pyworld": "0.3.5 (installed, ~222 KB wheel)",
+    "samplerate": "0.2.4 (installed, ~1.5 MB wheel)",
+    "soundfile": "0.14.0 (installed, ~1.0 MB wheel)",
+    "onnxruntime": "1.27.0 (present, CPU, shared with existing env)"
+  },
+  "dio_f0": "built-in via pyworld (no separate F0 weight file)",
+  "vec_model": {
+    "source": "https://huggingface.co/NaruseMioShirakana/MoeSS-SUBModel/resolve/main/vec-256-layer-9.onnx",
+    "size_bytes": 293348935,
+    "note": "V1 contentvec model; only published option for minimal stack"
+  },
+  "hubert_model": {
+    "source": "https://huggingface.co/NaruseMioShirakana/MoeSS-SUBModel/resolve/main/hubert-soft.onnx",
+    "size_bytes": 378413589,
+    "note": "V1/V2 HuBERT feature extractor"
+  },
+  "generator_model": {
+    "status": "MISSING",
+    "note": "No RVC generator ONNX is publicly packaged; rvc-onnx README says to provide your own .onnx model (v1.onnx/v2.onnx) from training or authorized source. We do not have an authorized RVC model; none was downloaded."
+  },
+  "measured_blockers": [
+    "Feature extraction ALONE (vec-256-layer-9.onnx 293,348,935 B + hubert-soft.onnx 378,413,589 B) totals 671,762,524 B before any generator is added - already over the 600 MB total constraint.",
+    "V2 minimal stack (vec-768-layer-12.onnx 377,655,729 B + hubert-soft.onnx 378,413,589 B) is 756,069,318 B before generator.",
+    "RMVPE.onnx (363 MB) is only needed for the optional RMVPE F0 path (RvcPyInfer defaults to dio F0 via pyworld); enabling it pushes V1 stack over 1 GB.",
+    "No authorized or publicly-packaged RVC generator ONNX exists to run without downloading multi-GB weights; the directive explicitly forbids blind multi-GB CUDA/PyTorch downloads."
+  ],
+  "decision": "STOPPED CLEANLY - no models downloaded, no weights cached, disk not bloated. Pronounced: lightweight CPU onnxruntime RVC does NOT run under the <600 MB constraint.",
+  "audio_rvc_test.wav": "NOT PRODUCED (blocked above) - do not fabricate a fake output"
+}

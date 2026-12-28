@@ -1,4 +1,4 @@
-# Momkin Desktop 1.1.328 - Beta (unsigned installer, signed updates)
+# Momkin Desktop 1.1.341 - Beta (unsigned installer, signed updates)
 
 This is the labelled Beta of the Momkin desktop app for Windows, macOS and
 Linux. It is the same Momkin app you use on the web, in a native window, plus
@@ -27,20 +27,20 @@ installs.
 ## Install
 
 ### Windows (x64)
-Download `Momkin-Desktop-1.1.328-beta-windows-x64-setup.exe` (or the `.msi`).
+Download `Momkin-Desktop-1.1.341-beta-windows-x64-setup.exe` (or the `.msi`).
 When Windows SmartScreen says "Windows protected your PC" with Publisher: Unknown,
 click **More info**, then **Run anyway**. That is expected for an unsigned beta.
 After that, signed updates arrive in the app as a calm prompt.
 
 ### macOS (universal: Apple silicon and Intel)
-Download `Momkin-Desktop-1.1.328-beta-macos-universal.dmg`, open it, and drag
+Download `Momkin-Desktop-1.1.341-beta-macos-universal.dmg`, open it, and drag
 Momkin to Applications. The first launch is blocked because the app is unsigned:
 right-click (or Control-click) Momkin and choose **Open**, then confirm **Open**;
 on newer macOS you may instead allow it in System Settings -> Privacy & Security -> Open Anyway.
 
 ### Linux (x86_64)
-Download `Momkin-Desktop-1.1.328-beta-linux-x86_64.AppImage` and run
-`chmod +x` on it before launching, or install the `Momkin-Desktop-1.1.328-beta-linux-amd64.deb`
+Download `Momkin-Desktop-1.1.341-beta-linux-x86_64.AppImage` and run
+`chmod +x` on it before launching, or install the `Momkin-Desktop-1.1.341-beta-linux-amd64.deb`
 with your package manager. Both are unsigned beta builds.
 
 ## What is in the beta
@@ -58,6 +58,9 @@ with your package manager. Both are unsigned beta builds.
 - Payments open in your system browser and return through a `momkin://` link.
 - Signed automatic updates: check on launch, install only on your click, "Later"
   hides the notice for the session.
+- Desktop-only built-in Voice Changer: transform a WAV inside your workspace
+  folder (deeper, lighter, distinct); nothing is uploaded and the web app has no
+  access to this command.
 
 ## What remains paid
 

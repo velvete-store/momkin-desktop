@@ -1,0 +1,30 @@
+{
+  "original_44k": {
+    "language": "ar",
+    "language_probability": 1,
+    "duration_s": 10.8,
+    "wall_s": 4.340941429138184,
+    "text": "طبعا أنا داويل تشاري محمد كده كلكم تعرفو اليوم نبي مريكم شوية وموهر انتو ما كنتو اشتعرفه اقبل"
+  },
+  "audio_praat_deeper": {
+    "language": "ar",
+    "language_probability": 1,
+    "duration_s": 10.8,
+    "wall_s": 4.12295389175415,
+    "text": "طبعا أنا داولي تشارعي محمد كي دا كلكم تعرفوا اليوم نبي موريكم شوية ومو انتو ما كنتو اشتعرفوا عقب"
+  },
+  "audio_praat_lighter": {
+    "language": "ar",
+    "language_probability": 1,
+    "duration_s": 10.8,
+    "wall_s": 3.982907295227051,
+    "text": "طبعا أنا داويت شاري محمد كده كلكم تعرفوا اليوم نبقي وريكم شوية أمور كنت مكنتوش تعرفوا أجل"
+  },
+  "audio_praat_distinct": {
+    "language": "ar",
+    "language_probability": 1,
+    "duration_s": 10.8,
+    "wall_s": 4.124651193618774,
+    "text": "طبعا أنا داولي تشارعي محمد كي دا كلكم تعرفوا اليوم نبقى مرلكم شوية ومو انتو مكنتو اشتعرفوا عقل"
+  }
+}

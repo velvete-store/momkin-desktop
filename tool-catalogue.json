@@ -1,5 +1,5 @@
 {
-  "version": "1.1.287",
+  "version": "1.1.341",
   "note": "Pre-loaded tool and skill catalogue. Nothing here installs or runs without explicit user approval.",
   "tools": [
     {
@@ -181,6 +181,18 @@
       "source_trust": "official",
       "probe": "gnucash",
       "keywords": ["business", "accounting", "bookkeeping", "invoices", "ledger", "finance"]
+    },
+    {
+      "id": "voice-changer",
+      "name": "Voice Changer",
+      "category": "video",
+      "does": "Desktop-only voice disguise: shifts pitch and formants (deeper, lighter, distinct) for a WAV inside your workspace folder, using the built-in prototype.",
+      "obtain": "Built-in on desktop (needs Python 3 with parselmouth + numpy, and ffmpeg)",
+      "licence": "Momkin prototype; parselmouth GPL-3.0 + ffmpeg (external dependencies)",
+      "risk_class": "low",
+      "source_trust": "official",
+      "built_in": true,
+      "keywords": ["voice", "voice changer", "audio", "disguise", "pitch", "formant", "wav"]
     }
   ],
   "skills": [

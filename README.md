@@ -1,4 +1,4 @@
-# Momkin desktop (Tauri 2) - 1.1.324
+# Momkin desktop (Tauri 2) - 1.1.341
 
 **Own repository since OC_11288 P3:** `velvete-store/momkin-desktop` (public).
 Desktop tags use `desktop-v<VERSION>` on the same version line as the web product.
@@ -57,6 +57,17 @@ Bridge access is granted by `src-tauri/capabilities/default.json` ONLY to
 `https://momkin.ly` and `https://www.momkin.ly`, with `allow-*` permissions
 generated from the app command manifest in `build.rs`. A browser has none of
 these controls (`useDesktopSession().available` is false without the bridge).
+
+**Desktop-only built-in tools (OC_11341 P1.2):** the pre-loaded catalogue
+includes **Voice Changer** (`voice-changer`, `built_in: true`, probe reports
+`found: true / built-in`). Its native command `voice_disguise` accepts only
+workspace-relative WAV paths (absolute paths, traversal and escaping symlinks
+refused), runs the embedded prototype script (`tools/voice-changer/voice_disguise.py`,
+adopted from `agents_reports/voice_test` + `r29_voice_disguise.py`) with the
+system Python (`parselmouth` + `numpy`) and `ffmpeg`, and writes the result
+inside the same workspace folder. Presets: `deeper` (-1.8 st, formant 0.92),
+`lighter` (+1.5 st, formant 1.07), `distinct` (-2.6 st, formant 0.89). The web
+app has no bridge to this command, so it is desktop-only by construction.
 
 **Payments (OC_11322 P1 - Payment-Opens-In-The-Browser):** a hosted payment
 URL returned by the API is handed to the reader's system browser through the

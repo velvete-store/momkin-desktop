@@ -12,6 +12,7 @@
 
 mod memory;
 mod permissions;
+mod voice;
 
 use memory::{
     EntityInput, GraphStats, MemoryGraph, ObservationInput, RelationInput,
@@ -1193,6 +1194,8 @@ struct CatalogueTool {
     #[serde(default)]
     probe: Option<String>,
     #[serde(default)]
+    built_in: Option<bool>,
+    #[serde(default)]
     keywords: Vec<String>,
 }
 
@@ -1350,6 +1353,16 @@ fn run_shell(command: &str, workspace_root: Option<&Path>) -> Result<(String, i3
 fn probe_installed() -> Vec<Value> {
     let mut out = Vec::new();
     for tool in &catalogue().tools {
+        if tool.built_in.unwrap_or(false) {
+            out.push(json!({
+                "id": tool.id,
+                "name": tool.name,
+                "category": tool.category,
+                "found": true,
+                "version": "built-in",
+            }));
+            continue;
+        }
         let Some(program) = tool.probe.as_deref().filter(|p| !p.is_empty()) else {
             continue;
         };
@@ -1548,6 +1561,14 @@ fn action_install_tool(perms: &Mutex<PermissionStore>, tool_id: &str) -> ActionR
     let Some(tool) = catalogue().tools.iter().find(|t| t.id == tool_id) else {
         return ActionResult::error(format!("Unknown tool in the catalogue: {tool_id}"));
     };
+    if tool.built_in.unwrap_or(false) {
+        let mut res = ActionResult::done();
+        res.message = Some(format!(
+            "{} is built in to the desktop app. Nothing to install.",
+            tool.name
+        ));
+        return res;
+    }
     let command = install_command(tool);
     let key = format!("install:{tool_id}");
     // Installs are ALWAYS per-action: never remembered for the session, even
@@ -1924,6 +1945,25 @@ fn install_tool(perms: State<Mutex<PermissionStore>>, tool_id: String) -> Action
     action_install_tool(perms.inner(), &tool_id)
 }
 
+// OC_11341 P1.2 - desktop-only built-in Voice Changer. Chooses a workspace
+// WAV (relative path only), transforms it with the embedded prototype script
+// and writes the result inside the same workspace folder.
+#[tauri::command]
+fn voice_disguise(
+    workspace: State<Workspace>,
+    input: String,
+    output: String,
+    preset: String,
+) -> Result<Value, String> {
+    let root = workspace
+        .0
+        .lock()
+        .map_err(|_| "workspace unavailable".to_string())?
+        .clone()
+        .ok_or_else(|| "Choose a workspace folder first.".to_string())?;
+    voice::run(&root, &input, &output, &preset)
+}
+
 // ── OC_11328 P2 - signed auto-update (minisign via tauri-plugin-updater) ──
 // The update key is ours and free; code signing (Authenticode / Apple
 // notarisation) stays a separate paid certificate and is not faked here.
@@ -2169,6 +2209,7 @@ fn main() {
             smart_inspect,
             smart_plan,
             install_tool,
+            voice_disguise,
             update_check,
             update_install,
             update_restart
@@ -2389,7 +2430,7 @@ mod permission_tests {
     #[test]
     fn catalogue_is_preloaded_data_across_five_categories_with_licence_and_risk() {
         let cat = catalogue();
-        assert_eq!(cat.version, "1.1.287");
+        assert_eq!(cat.version, include_str!("../../VERSION").trim());
         for category in ["code", "video", "images", "documents", "business"] {
             assert!(
                 cat.tools.iter().any(|t| t.category == category),
