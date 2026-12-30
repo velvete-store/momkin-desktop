@@ -1,115 +1,91 @@
-# Momkin desktop (Tauri 2) - 1.1.341
+# Momkin desktop (Tauri 2) — 1.1.341
 
-**Own repository since OC_11288 P3:** `velvete-store/momkin-desktop` (public).
-Desktop tags use `desktop-v<VERSION>` on the same version line as the web product.
-The Beta is built on all three runners from `.github/workflows/desktop.yml` on a
-`desktop-v*` tag: Windows MSI + NSIS setup, macOS universal .dmg, Linux AppImage
-+ .deb. It is linked from `https://momkin.ly/desktop`. Every installer is
-unsigned and there is no auto-update.
+**Repository:** `velvete-store/momkin-desktop` (public). Desktop tags use `desktop-v<VERSION>` on the same version line as the web product. The labelled beta is built on three runners from `.github/workflows/desktop.yml` on a `desktop-v*` tag: Windows MSI + NSIS setup, macOS universal `.dmg`, Linux AppImage + `.deb`.
 
-## The desktop is the product (OC_11308 P0.1)
+The desktop shell is the **real Momkin web app** (`https://momkin.ly/app`) in a native window, plus a small set of native capabilities. It is not a second UI: workspaces, composer, tiers, effort, swarm, attachments, Vault, turns, history, settings, support, feedback and memory panels are the web product itself.
 
-The native window loads the **real Momkin web app** (`https://momkin.ly/app`).
-Workspaces, the one-chip composer menu, tiers, effort, swarm, attachments,
-vault, turns, history, settings, support, feedback and the memory panel are the
-web product itself - nothing is reimplemented in a parallel local UI. The
-shell adds only native capabilities through the scoped Tauri bridge:
+## Repository structure
 
-- **Device-code sign-in** (`DesktopAuthCard` inside the real `/auth` route):
-  one code, no password field in the window, approval in the browser, tokens in
-  the OS keychain (`ly.momkin.desktop` / `session`). The refresh credential
-  never crosses to the page; the web app receives short-lived access tokens
-  through `desktop_session_refresh` before React mounts and on 401 rotation.
-- **Folder in context + side preview** (`DesktopLocalPane`, opened from the
-  composer's folder chip): choose a folder, the shell creates
-  `momkin-workspace/{projects,assets,exports,notes,.momkin}` inside it, lists
-  and previews local text/image files with line numbers. Rust `resolve_inside`
-  refuses absolute paths, traversal and escaping links; preview is browser-only
-  and never enters model context.
-- **Permissions asked where the work happens** (`DesktopComposerSurface` +
-  `permissions.rs`): outside reads/writes, commands and tool installs create a
-  pending ask naming the exact path/command, shown above the composer; allow
-  once, allow for this session and deny are real, revocable and logged. The
-  tools/log/catalogue dialog remains reachable.
-- **Native local memory** (`memory.rs`): a durable, owner-scoped knowledge
-  graph (entities, active-voice relations, atomic observations, search, delete
-  cascade, hard caps) written atomically under the app data dir, keyed by the
-  signed-in account id. It mirrors the account's typed facts from
-  `/v1/profile/memories` and exposes the write/recall/correct/delete protocol
-  to the real app's memory panel. Method credit: the MCP reference memory
-  server (`@modelcontextprotocol/server-memory` 2.2.4, "Knowledge Graph Memory
-  Server"), studied for its entity/relation/observation protocol; no source
-  code copied.
-- **Native chrome, not 1990s chrome**: OS title bar, no File/View/Help menu
-  bar, tray Open/Quit, deep links stay in the shell's control.
-- **Native feel, not native vanity** (OC_11309 P1): WebView2 zoom hotkeys and
-  browser accelerator keys are disabled (`zoom_hotkeys_enabled(false)`,
-  `browser_accelerator_keys(false)`), clipboard access is enabled for the real
-  edit menu, and HTML5 drag/drop is handed to the page so a dropped file
-  outside a real drop zone never navigates the window. The web app adds the
-  desktop-only layer (`html[data-desktop-shell]`): chrome is not selectable,
-  scroll containers are bounded, pointer focus paints no ring while keyboard
-  focus keeps the one ring, real context menus replace the browser menu, and
-  platform shortcuts (Ctrl/Cmd+B, Ctrl/Cmd+, Ctrl/Cmd+1..3, Alt+Left/Right)
-  are owned by the app.
+| Path | What it is |
+|---|---|
+| `ui/index.html` | Minimal shell document loaded into the Tauri webview; the real app is loaded from `https://momkin.ly/app`. |
+| `src-tauri/src/main.rs` | Tauri entry point and commands: device-code auth, keychain session, workspace folder/preview, permissions, tool catalogue/actions, voice, updater, deep links. |
+| `src-tauri/src/memory.rs` | Owner-scoped local knowledge graph (entities, relations, observations), atomic persistence and search. |
+| `src-tauri/src/permissions.rs` | Permission store: ask/allow-once/allow-session/deny, revoke, audit log and modes. |
+| `src-tauri/src/voice.rs` | Native Voice Changer command wrapper (workspace-relative WAV input/output, presets). |
+| `src-tauri/build.rs` | Build script: generates the app command manifest and `allow-*` permissions for the bridge. |
+| `src-tauri/capabilities/default.json` | The one Tauri capability file: remote URL allowlist (Momkin origins only) and command permissions. |
+| `src-tauri/tauri.conf.json` | Product identity (`ly.momkin.desktop`), version, bundle icons, updater pubkey and rolling manifest endpoint. |
+| `src-tauri/Cargo.toml`, `Cargo.lock` | Rust dependencies and pinned lock; version mirrors `VERSION`. |
+| `tool-catalogue.json` | Pre-loaded external tools/skills catalogue with install commands, probe names, licences and risk classes. |
+| `tools/voice-changer/` | Bundled Voice Changer prototype (`voice_disguise.py`), presets, samples and README. |
+| `scripts/check_version.py` | Asserts `VERSION`, `Cargo.toml`, `tauri.conf.json` and the root package entry in `Cargo.lock` agree. |
+| `scripts/check_desktop_authorities.py` | Cross-checks desktop authorities against the web repo. |
+| `scripts/build_beta.py` | The shared local/CI build recipe: version check, `cargo test`, Tauri build with `--no-sign`, beta names, `.sha256` sidecars, updater signature and per-runner manifest. |
+| `scripts/assemble_manifest.py`, `scripts/make_updater_manifest.py` | Assemble one release manifest and the rolling `latest.json` from signed updater artifacts. |
+| `.github/workflows/desktop.yml` | Three-platform build and publish workflow (prerelease + rolling updater release). |
+| `probes/` | Desktop probe scripts and check inputs. |
+| `dist/` | Local build output (ignored by git). |
 
-Bridge access is granted by `src-tauri/capabilities/default.json` ONLY to
-`https://momkin.ly` and `https://www.momkin.ly`, with `allow-*` permissions
-generated from the app command manifest in `build.rs`. A browser has none of
-these controls (`useDesktopSession().available` is false without the bridge).
+## How it loads the product
 
-**Desktop-only built-in tools (OC_11341 P1.2):** the pre-loaded catalogue
-includes **Voice Changer** (`voice-changer`, `built_in: true`, probe reports
-`found: true / built-in`). Its native command `voice_disguise` accepts only
-workspace-relative WAV paths (absolute paths, traversal and escaping symlinks
-refused), runs the embedded prototype script (`tools/voice-changer/voice_disguise.py`,
-adopted from `agents_reports/voice_test` + `r29_voice_disguise.py`) with the
-system Python (`parselmouth` + `numpy`) and `ffmpeg`, and writes the result
-inside the same workspace folder. Presets: `deeper` (-1.8 st, formant 0.92),
-`lighter` (+1.5 st, formant 1.07), `distinct` (-2.6 st, formant 0.89). The web
-app has no bridge to this command, so it is desktop-only by construction.
+- The window loads the production web app from `https://momkin.ly/app` (defaults: `MOMKIN_WEB_BASE=https://momkin.ly`, `MOMKIN_API_BASE=https://api.momkin.ly/v1`; overrides are dev-only).
+- **Device-code sign-in:** the web app shows a code, the reader approves it in a browser, and the desktop receives the session. The refresh credential lives in the OS keychain under `ly.momkin.desktop` / `session`; it never crosses to the page. Short-lived access tokens are handed to the web app through `desktop_session_refresh` before React mounts and on 401 rotation.
+- **Payments** open in the system browser through the validated `open_external_url` command (Momkin hosts and the exact payment gateway hosts only). The payment return URL carries `desktop=1`; the web return page uses the registered `momkin://app/settings?tab=plan&payment=return` deep link so settlement happens in the authenticated desktop app.
+- **Shell chrome:** OS title bar, no File/View/Help menu bar, tray Open/Quit, native context menus, zoom/browser accelerator keys disabled, HTML5 drag/drop handed to the page, and `html[data-desktop-shell]` styling for the desktop-only layer.
 
-**Payments (OC_11322 P1 - Payment-Opens-In-The-Browser):** a hosted payment
-URL returned by the API is handed to the reader's system browser through the
-scoped `open_external_url` command, never loaded in the app webview. The Rust
-validator accepts only https on the exact Momkin hosts or the exact payment
-gateway hosts; the capability remote-origin allowlist stays Momkin-only. The
-payment return URL carries `desktop=1`; the web return page hands the reader
-back through the registered `momkin://app/settings?tab=plan&payment=return`
-deep link (cold launches open directly on that target) so the normal
-`payment=return` order settlement runs inside the authenticated desktop app.
+## Native capabilities and permission model
 
-## Build and test
+The bridge is granted only to the Momkin origins (`https://momkin.ly`, `https://www.momkin.ly`) in `src-tauri/capabilities/default.json`. Every command is generated into `src-tauri/permissions/autogenerated/` from the Rust command manifest; an ordinary browser has none of these capabilities.
+
+- **Local workspace folder:** `workspace_choose/set/list/status/read/write/note/preview` operate inside `momkin-workspace/{projects,assets,exports,notes,.momkin}` under the folder the reader chose. Rust `resolve_inside` refuses absolute paths, traversal and escaping links. Preview is browser-only and never sent to the model.
+- **External reads/writes, commands, installs:** `workspace_read_external`, `workspace_write_external`, `run_command`, `install_tool`, `smart_inspect` and `smart_plan` return a pending permission ask when needed. The reader sees the exact path/command above the composer and chooses allow once, allow for this session or deny. Approvals are revocable and logged (`permission_state`, `permission_respond`, `permission_revoke`, `permission_log`, `mode_get/set`).
+- **Native local memory:** `memory_*` commands persist an owner-scoped knowledge graph on the app data directory keyed by the signed-in account id, mirroring the account's facts from `/v1/profile/memories` (`memory_sync_account`) and exposing read/create/search/delete/clear operations. Hard caps and delete-cascade are enforced.
+- **Safe external links:** `open_external_url` accepts only HTTPS Momkin or exact payment-gateway hosts.
+- **Signed auto-update:** `update_check`, `update_install` and `update_restart` use `tauri-plugin-updater`.
+
+## Built-in tools
+
+- **Voice Changer (`voice-changer`, `built_in: true`):** the native `voice_disguise` command accepts only workspace-relative WAV paths (absolute paths, traversal and escaping symlinks refused), runs `tools/voice-changer/voice_disguise.py` with the system Python (`parselmouth` + `numpy`) and `ffmpeg`, and writes the result inside the same workspace folder. Presets: `deeper` (-1.8 st, formant 0.92), `lighter` (+1.5 st, formant 1.07), `distinct` (-2.6 st, formant 0.89). The web app has no bridge to this command, so it is desktop-only by construction.
+- **Catalogue tools:** `tool-catalogue.json` pre-loads common tools (Git, Node, Python, FFmpeg, HandBrake, yt-dlp, ImageMagick, Inkscape, LibreOffice, Pandoc, etc.) with official obtain commands, probe binaries and licence metadata. `catalogue_list`, `smart_catalogue_search`, `smart_inspect` and `install_tool` expose them; nothing installs or runs without the permission flow.
+
+## Build, test and sign
+
+Prerequisites: Rust/Cargo (stable), Node.js 22+, Python 3, and the platform Tauri prerequisites. On Linux the CI installs `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `libssl-dev`, `build-essential`, `libgtk-3-dev` and `file`. Tauri CLI is fetched with `npx @tauri-apps/cli@2`.
 
 ```bash
 python scripts/check_version.py
-python scripts/check_desktop_authorities.py --web-root ../momkin-11308-build
 cargo test --manifest-path src-tauri/Cargo.toml
-cargo build --release --manifest-path src-tauri/Cargo.toml
+python scripts/build_beta.py                 # version check + cargo test + Tauri beta build + sidecars
+python scripts/check_desktop_authorities.py   # when the sibling web repo is available
 ```
 
-Live proof lives in the web repo: `scripts/oc11308_desktop_live_proof.py`
-(OS window captures + live signed-in real-app parity + native folder/preview/
-permission/memory checks). `MOMKIN_API_BASE` / `MOMKIN_WEB_BASE` remain
-dev-only overrides; shipped defaults are `https://api.momkin.ly/v1` and
-`https://momkin.ly`.
+`build_beta.py` builds with `--no-sign` on purpose: **OS installers are unsigned** (no Windows Authenticode certificate, no Apple Developer ID/notarisation). Windows therefore shows SmartScreen ("More info -> Run anyway"); macOS Gatekeeper requires right-click Open or allowing in Privacy & Security; Linux AppImage needs `chmod +x` and the `.deb` installs through the package manager.
 
-## Release flow (three-platform Beta)
+Updater artifacts are signed separately with Momkin's own free **minisign** keypair via `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (never in the repo). The public key is pinned in `src-tauri/tauri.conf.json`. If the signing env is absent locally, `build_beta.py` prints `UPDATER_SIGN_SKIPPED`; CI provides the secret on tagged builds.
 
-1. Bump `VERSION`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and the
-   root package entry in `src-tauri/Cargo.lock` together; `python scripts/check_version.py`.
+## Auto-update (built)
+
+Auto-update **is built** for the beta channel:
+
+- `tauri-plugin-updater` reads the fixed rolling manifest URL `https://github.com/velvete-store/momkin-desktop/releases/download/desktop-updater/latest.json`.
+- On launch the shell calls `update_check`; a new beta is offered as a calm notice. Nothing downloads, installs or restarts until the reader presses **Install update**; **Later** hides it for the session.
+- `scripts/make_updater_manifest.py` writes `latest.json` only if every platform signature exists; the workflow uploads it to the rolling `desktop-updater` release. Platform keys: `windows-x86_64`, `darwin-x86_64`, `darwin-aarch64`, `linux-x86_64`.
+- The Windows update path was proven on the 1.1.328 release (1.1.327 -> 1.1.328); the update package is verified with the minisign public key before install.
+
+## Release flow
+
+1. Bump `VERSION`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and the root package entry in `src-tauri/Cargo.lock`; run `python scripts/check_version.py`.
 2. Commit, push `main`, and push tag `desktop-v<VERSION>` on the release commit.
-3. The tag runs `.github/workflows/desktop.yml` on windows-latest (MSI + NSIS),
-   macos-latest (universal .dmg) and ubuntu-22.04 (AppImage + .deb). Each runner
-   calls `scripts/build_beta.py`: version check, `cargo test`, Tauri build with
-   `--no-sign`, honest beta filenames, `.sha256` sidecars and a per-runner manifest.
-   The publish job verifies every installer with `scripts/assemble_manifest.py`,
-   writes `build_manifest.json` and attaches all of it to a prerelease.
-4. The web page `https://momkin.ly/desktop` detects the visitor's OS and offers the
-   matching beta installer first.
+3. The tag runs `.github/workflows/desktop.yml`: Windows (`msi,nsis`), macOS universal (`app,dmg`), Linux (`appimage,deb`). Each runner runs `scripts/build_beta.py`; the publish job verifies files, assembles the manifest, creates/updates the prerelease `desktop-v<VERSION>` and uploads `latest.json` to `desktop-updater`.
+4. The web page `https://momkin.ly/desktop` detects the visitor's OS and offers that platform's beta installer.
 
-Nothing is signed on any platform, and auto-update is not built. Windows shows
-SmartScreen (More info -> Run anyway); macOS blocks unsigned apps until you
-right-click Open or allow it in Privacy & Security; Linux AppImage needs
-`chmod +x` and the .deb installs through the package manager. Signing and
-auto-update remain deliberate later work, not faked here.
+## What is not built yet / known gaps
+
+- **OS code signing and notarisation** are not built: Windows Authenticode and Apple Developer Program membership + notarisation are paid owner actions. The unsigned beta warning remains.
+- **Stable channel split** is not built; there is one labelled beta channel and one rolling `latest.json`.
+- **macOS/Linux launch verification** is not equal to Windows: CI builds the installers and the Windows installed-exe path has the deeper local proof; macOS and Linux installers are built but not launched/verified on real hardware here.
+- **CSP is `null`** in `tauri.conf.json`, and `permission_respond` is reachable from the allowed web origin; tightening CSP / moving permission decisions to a native-only surface is a future hardening item (see web repo `docs/OC_11337_P3_SURFACES.md` and `docs/OC_11320_P2_DESKTOP_GAPS.md`).
+- **Voice Changer dependencies are system-provided:** Python 3 + `parselmouth` + `numpy` + `ffmpeg`; RVC voice conversion is not built.
+- **Native built-in auto-execution gap:** the web app has the `desktop_builtin` agent tool and the shell has `voice_disguise`, but automatic invocation of a desktop built-in from a chat turn is not wired end to end; the explicit UI/action path is the proven one.
+- **Other OS-specific probes:** the packaged installers are beta software; keep a copy of important workspace files.
