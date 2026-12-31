@@ -953,33 +953,92 @@ fn validate_external_url(url: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
-#[tauri::command]
-fn open_external_url(url: String) -> Result<(), String> {
-    let trimmed = validate_external_url(&url)?;
+/// OC 1.1.355 P0 - The-Desktop-Is-An-App-Not-A-Browser.
+///
+/// The desktop webview only ever renders `/app` and its in-app routes. Any
+/// same-origin public page (pricing, landing, legal, download, checkout...) or
+/// external link is handed to the system browser instead and the navigation is
+/// cancelled, so the app window stays on `/app`.
+fn is_in_app_url(url: &tauri::Url) -> bool {
+    let base = match tauri::Url::parse(&format!("{}/", web_base())) {
+        Ok(value) => value,
+        Err(_) => return false,
+    };
+    if url.scheme() != base.scheme() {
+        return false;
+    }
+    if url.username() != "" || url.password().is_some() {
+        return false;
+    }
+    if url.port_or_known_default() != base.port_or_known_default() {
+        return false;
+    }
+    let host = url.host_str().unwrap_or("");
+    let base_host = base.host_str().unwrap_or("");
+    let momkin_default = matches!(base_host, "momkin.ly" | "www.momkin.ly");
+    let host_ok = host == base_host || (momkin_default && matches!(host, "momkin.ly" | "www.momkin.ly"));
+    if !host_ok {
+        return false;
+    }
+    let path = url.path();
+    path == "/app" || path.starts_with("/app/")
+}
+
+/// Pure decision used by the navigation callback and by unit tests.
+/// `Allow` stays inside the app; `External` is handed to the system browser;
+/// `Block` refuses non-web schemes (never opened inside the app either).
+#[derive(Debug, PartialEq, Eq)]
+enum NavigationDecision {
+    Allow,
+    External,
+    Block,
+}
+
+fn navigation_decision(url: &tauri::Url) -> NavigationDecision {
+    if is_in_app_url(url) {
+        return NavigationDecision::Allow;
+    }
+    if matches!(url.scheme(), "https" | "http") && url.host_str().is_some() {
+        return NavigationDecision::External;
+    }
+    NavigationDecision::Block
+}
+
+fn open_system_browser(trimmed: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         // No cmd.exe shell: hand the validated URL straight to the Windows URL
         // handler so query-string '&' can never become a command separator.
         std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", &trimmed])
+            .args(["url.dll,FileProtocolHandler", trimmed])
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(&trimmed)
+            .arg(trimmed)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         std::process::Command::new("xdg-open")
-            .arg(&trimmed)
+            .arg(trimmed)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[tauri::command]
+fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    let trimmed = validate_external_url(&url)?;
+    let _ = app.emit(
+        "external-open",
+        json!({"url": trimmed, "source": "open_external_url"}),
+    );
+    open_system_browser(&trimmed)
 }
 
 #[tauri::command]
@@ -2060,18 +2119,46 @@ fn app_url() -> tauri::Url {
         .unwrap_or_else(|_| "https://momkin.ly/app".parse().expect("valid app url"))
 }
 
+/// OC 1.1.355 - a cold launch only opens an IN-APP deep link target. A public
+/// target (for example `momkin://pricing`) never becomes the window's first
+/// page: the window opens `/app` and the public URL is handed to the browser.
+fn launch_target_from_args<I: IntoIterator<Item = String>>(args: I) -> Option<String> {
+    for arg in args {
+        if let Some(target) = deep_link_target(&arg) {
+            if let Ok(url) = target.parse::<tauri::Url>() {
+                if is_in_app_url(&url) {
+                    return Some(target);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// A public deep link on a cold launch that should open in the system browser
+/// while the app itself opens on `/app`.
+fn cold_start_external_from_args<I: IntoIterator<Item = String>>(args: I) -> Option<String> {
+    for arg in args {
+        if let Some(target) = deep_link_target(&arg) {
+            if let Ok(url) = target.parse::<tauri::Url>() {
+                if navigation_decision(&url) == NavigationDecision::External {
+                    return Some(target);
+                }
+            }
+        }
+    }
+    None
+}
+
 /// OC_11322 P1 - a cold launch from a `momkin://app/...` deep link (the
 /// payment return path) opens straight on the target app URL. Without one the
 /// window opens the normal `/app` entry. Targets go through the same
-/// `deep_link_target` mapper and must be https on the web origin.
+/// `deep_link_target` mapper, must be https on the web origin, AND must be an
+/// in-app `/app` route (The-Desktop-Is-An-App-Not-A-Browser).
 fn launch_url() -> tauri::Url {
-    for arg in std::env::args().skip(1) {
-        if let Some(target) = deep_link_target(&arg) {
-            if let Ok(url) = target.parse::<tauri::Url>() {
-                if url.scheme() == "https" {
-                    return url;
-                }
-            }
+    if let Some(target) = launch_target_from_args(std::env::args().skip(1)) {
+        if let Ok(url) = target.parse::<tauri::Url>() {
+            return url;
         }
     }
     app_url()
@@ -2088,12 +2175,36 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
     // native title bar, there is no application menu bar (Native-Not-Nostalgic)
     // and the remote app reaches the native folder, permissions, preview and
     // memory through the scoped Tauri bridge in capabilities/default.json.
+    // OC 1.1.355 P0 - the webview is an APP, not a browser: every top-level
+    // navigation is checked. `/app*` on the web origin stays in the window;
+    // any public page or external web link is handed to the SYSTEM browser and
+    // cancelled so the app window stays on `/app` (screen 0).
+    let nav_handle = app.clone();
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(launch_url()))
         .title("Momkin")
         .inner_size(1440.0, 900.0)
         .min_inner_size(1024.0, 700.0)
         .resizable(true)
         .decorations(true)
+        .on_navigation(move |url| match navigation_decision(url) {
+            NavigationDecision::Allow => true,
+            NavigationDecision::External => {
+                let target = url.to_string();
+                let _ = nav_handle.emit(
+                    "external-open",
+                    json!({"url": target, "source": "navigation-guard"}),
+                );
+                let _ = open_system_browser(&target);
+                false
+            }
+            NavigationDecision::Block => {
+                let _ = nav_handle.emit(
+                    "navigation-blocked",
+                    json!({"url": url.to_string(), "source": "navigation-guard"}),
+                );
+                false
+            }
+        })
         // OC_11309 P1 - Native-Feel-Not-Native-Vanity. A desktop window must
         // not zoom like a browser tab: WebView2 zoom hotkeys (Ctrl+wheel,
         // Ctrl +/-) and built-in browser accelerator keys (Ctrl+P/F/R, F5)
@@ -2129,9 +2240,29 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn navigate(app: &AppHandle, url: &str) {
-    // Deep links never hijack the local shell into a remote page: the shell
-    // receives the target as an event and stays in control of its own chrome.
-    let _ = app.emit("deep-link", url.to_string());
+    // OC 1.1.355 - only an in-app target is forwarded to the webview. A public
+    // deep link (momkin://pricing ...) opens in the SYSTEM browser instead and
+    // the app stays on its current /app screen.
+    if let Ok(parsed) = tauri::Url::parse(url) {
+        match navigation_decision(&parsed) {
+            NavigationDecision::Allow => {
+                let _ = app.emit("deep-link", url.to_string());
+            }
+            NavigationDecision::External => {
+                let _ = app.emit(
+                    "external-open",
+                    json!({"url": url, "source": "deep-link"}),
+                );
+                let _ = open_system_browser(url);
+            }
+            NavigationDecision::Block => {
+                let _ = app.emit(
+                    "navigation-blocked",
+                    json!({"url": url, "source": "deep-link"}),
+                );
+            }
+        }
+    }
     focus_main(app);
 }
 
@@ -2271,6 +2402,17 @@ fn main() {
             }
 
             create_main(&handle)?;
+            // A cold launch carrying a public deep link opens the browser for
+            // that page while the window itself stays on /app.
+            if let Some(public_target) =
+                cold_start_external_from_args(std::env::args().skip(1))
+            {
+                let _ = handle.emit(
+                    "external-open",
+                    json!({"url": public_target, "source": "cold-launch"}),
+                );
+                let _ = open_system_browser(&public_target);
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -2789,7 +2931,84 @@ mod headless_proof {
 
 #[cfg(test)]
 mod oc11320_external_url_tests {
-    use super::{deep_link_target, validate_external_url};
+    use super::{
+        cold_start_external_from_args, deep_link_target, is_in_app_url,
+        launch_target_from_args, navigation_decision, validate_external_url,
+        NavigationDecision,
+    };
+
+    fn url(raw: &str) -> tauri::Url {
+        tauri::Url::parse(raw).expect("valid test url")
+    }
+
+    #[test]
+    fn desktop_webview_only_keeps_app_routes() {
+        // In-app routes stay in the window.
+        for good in [
+            "https://momkin.ly/app",
+            "https://momkin.ly/app/",
+            "https://momkin.ly/app/settings?tab=plan&payment=return",
+            "https://momkin.ly/app/code/abc",
+            "https://www.momkin.ly/app/research",
+        ] {
+            assert!(is_in_app_url(&url(good)), "should allow {good}");
+            assert_eq!(navigation_decision(&url(good)), NavigationDecision::Allow);
+        }
+        // Public pages are handed to the system browser, never rendered in-app.
+        for public in [
+            "https://momkin.ly/",
+            "https://momkin.ly/pricing?plan=pro",
+            "https://momkin.ly/terms",
+            "https://momkin.ly/privacy",
+            "https://momkin.ly/cookie",
+            "https://momkin.ly/desktop",
+            "https://momkin.ly/benchmarks",
+            "https://momkin.ly/checkout?plan=pro&months=3&desktop=1",
+            "https://momkin.ly/auth",
+            "https://momkin.ly/device",
+            "https://www.momkin.ly/pricing",
+            "https://example.com/app",
+        ] {
+            assert!(!is_in_app_url(&url(public)), "should not allow {public}");
+            assert_eq!(navigation_decision(&url(public)), NavigationDecision::External);
+        }
+        // Lookalikes and non-web schemes never open in the window or the browser.
+        for bad in [
+            "https://momkin.ly.evil.example/app",
+            "https://momkin.ly@evil.example/app",
+            "file:///C:/Windows/win.ini",
+            "javascript:alert(1)",
+        ] {
+            assert!(!is_in_app_url(&url(bad)), "should not allow {bad}");
+            assert_ne!(navigation_decision(&url(bad)), NavigationDecision::Allow);
+        }
+        assert_eq!(navigation_decision(&url("file:///etc/passwd")), NavigationDecision::Block);
+    }
+
+    #[test]
+    fn cold_launch_deep_link_only_opens_app_routes() {
+        let app = launch_target_from_args(
+            ["momkin-desktop.exe", "momkin://app/settings?tab=plan&payment=return"]
+                .into_iter()
+                .map(str::to_string),
+        );
+        assert_eq!(
+            app.as_deref(),
+            Some("https://momkin.ly/app/settings?tab=plan&payment=return")
+        );
+        let public_app = launch_target_from_args(
+            ["momkin-desktop.exe", "momkin://pricing"]
+                .into_iter()
+                .map(str::to_string),
+        );
+        assert_eq!(public_app, None, "public deep link never becomes the first page");
+        let public_external = cold_start_external_from_args(
+            ["momkin-desktop.exe", "momkin://pricing?plan=pro"]
+                .into_iter()
+                .map(str::to_string),
+        );
+        assert_eq!(public_external.as_deref(), Some("https://momkin.ly/pricing?plan=pro"));
+    }
 
     #[test]
     fn accepts_exact_momkin_and_payment_gateway_https_urls() {

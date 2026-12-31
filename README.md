@@ -1,4 +1,4 @@
-# Momkin desktop (Tauri 2) — 1.1.341
+# Momkin desktop (Tauri 2) - 1.1.355
 
 **Repository:** `velvete-store/momkin-desktop` (public). Desktop tags use `desktop-v<VERSION>` on the same version line as the web product. The labelled beta is built on three runners from `.github/workflows/desktop.yml` on a `desktop-v*` tag: Windows MSI + NSIS setup, macOS universal `.dmg`, Linux AppImage + `.deb`.
 
@@ -30,6 +30,7 @@ The desktop shell is the **real Momkin web app** (`https://momkin.ly/app`) in a 
 ## How it loads the product
 
 - The window loads the production web app from `https://momkin.ly/app` (defaults: `MOMKIN_WEB_BASE=https://momkin.ly`, `MOMKIN_API_BASE=https://api.momkin.ly/v1`; overrides are dev-only).
+- **The desktop is an app, not a browser (1.1.355):** the webview only ever renders `/app` and its in-app routes. Top-level navigation (`on_navigation`) and the in-app route guard hand any public page (pricing, landing, legal, download, checkout) to the SYSTEM browser and keep the app window on `/app`. Upgrade inside the app opens the system browser at `/checkout?plan=..&months=3&desktop=1` with plan and duration already chosen (the page checkout itself, never a marketing page); the browser return leg still deep-links back to the app to settle. Auth and phone-verification render in place under `/app`.
 - **Device-code sign-in:** the web app shows a code, the reader approves it in a browser, and the desktop receives the session. The refresh credential lives in the OS keychain under `ly.momkin.desktop` / `session`; it never crosses to the page. Short-lived access tokens are handed to the web app through `desktop_session_refresh` before React mounts and on 401 rotation.
 - **Payments** open in the system browser through the validated `open_external_url` command (Momkin hosts and the exact payment gateway hosts only). The payment return URL carries `desktop=1`; the web return page uses the registered `momkin://app/settings?tab=plan&payment=return` deep link so settlement happens in the authenticated desktop app.
 - **Shell chrome:** OS title bar, no File/View/Help menu bar, tray Open/Quit, native context menus, zoom/browser accelerator keys disabled, HTML5 drag/drop handed to the page, and `html[data-desktop-shell]` styling for the desktop-only layer.
